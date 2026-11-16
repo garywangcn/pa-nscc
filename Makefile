@@ -175,7 +175,7 @@ $(STRICT_VERBS_OBJ_DIR)/%.o: %.c $(HDRS)
 $(XDP_LIB_OBJ_DIR)/%.o: %.c $(HDRS)
 	@mkdir -p $(XDP_LIB_OBJ_DIR)/$(dir $<)
 	@echo 'Building XDP library object: $<'
-	@$(CC) $(CFLAGS) $(INCS) $(LF_LOCAL_HDRS) -fPIC -c -o $@ $<
+	@$(CC) $(CFLAGS) -DENABLE_VERBS=0 $(INCS) $(LF_LOCAL_HDRS) -fPIC -c -o $@ $<
 
 # XDP shared library (w/ extra LDFLAGS)
 $(XDP_LIB): $(XDP_LIB_OBJ)
