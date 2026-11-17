@@ -14,7 +14,7 @@
 #include <uet_vpp_client.h>
 
 #define UET_TX_SMOKE_IP_PROTOCOL 253
-#define UET_TX_SMOKE_UDP_PORT	 49150
+#define UET_TX_SMOKE_UDP_PORT	 4793
 #define UET_TX_SMOKE_TIMEOUT_NS	 (2ULL * 1000 * 1000 * 1000)
 
 static uint64_t

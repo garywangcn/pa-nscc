@@ -37,7 +37,7 @@
 #define UET_IPPROTO_EXT_HDR_DEST_OPTS	60
 #define UET_IPPROTO_EXT_HDR_MOBILITY	135
 
-#define UET_UDP_PORT	49150 /* for UET over UDP encap */
+#define UET_UDP_PORT	4793 /* for UET over UDP encap */
 
 #define UET_DEFAULT_MAX_PAYLOAD_LEN	1024
 #define UET_MAX_PAYLOAD_LEN		8192 /* upper bound */

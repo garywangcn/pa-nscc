@@ -162,7 +162,7 @@ grep -q "^svm-segment $segment_name_b$" <<<"$status"
   size 64-64
   data {
     UDP: 198.18.0.2 -> 198.18.0.1
-    UDP: 10000 -> 49150
+    UDP: 10000 -> 4793
     incrementing 36
   }
 }"
@@ -268,7 +268,7 @@ inject_endpoint_packet()
     size $packet_size-$packet_size
     data {
       UDP: 198.18.0.2 -> 198.18.0.1
-      UDP: $udp_source -> 49150
+      UDP: $udp_source -> 4793
       hex 0x$payload
     }
   }"

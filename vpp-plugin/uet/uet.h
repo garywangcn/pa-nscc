@@ -17,7 +17,7 @@
 #define UET_PLUGIN_BUILD_VERSION "0.10.0"
 #define UET_INVALID_THREAD_INDEX ((u32) ~0)
 #define UET_IP_PROTOCOL		 253
-#define UET_UDP_PORT		 49150
+#define UET_UDP_PORT		 4793
 #define UET_INVALID_CLIENT_INDEX ((u32) ~0)
 
 typedef enum

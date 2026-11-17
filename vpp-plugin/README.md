@@ -33,14 +33,14 @@ and tracing workflow.
 ## Routing and local delivery
 
 RX traffic follows the normal VPP Ethernet and IP graphs. The plugin registers
-IP protocol 253 and UDP destination port 49150 with the IPv4 and IPv6 local
+IP protocol 253 and UDP destination port 4793 with the IPv4 and IPv6 local
 dispatch tables. Consequently, the UET nodes are reached only after the FIB
 has selected a local/Receive DPO for the destination address:
 
 ```text
 VPP interface RX -> ethernet-input -> ip4-input/ip6-input -> FIB/local DPO
   -> protocol 253: uet4-ip-input/uet6-ip-input
-  -> UDP 49150:   ip4-udp-lookup/ip6-udp-lookup
+  -> UDP 4793:    ip4-udp-lookup/ip6-udp-lookup
                   -> uet4-udp-input/uet6-udp-input
 ```
 

@@ -144,7 +144,7 @@ grep -q '^tx-ip6-table 0$' <<<"$status"
   size 64-64
   data {
     UDP: 198.18.0.2 -> 198.18.0.1
-    UDP: 10000 -> 49150
+    UDP: 10000 -> 4793
     incrementing 36
   }
 }"
@@ -157,7 +157,7 @@ grep -q '^tx-ip6-table 0$' <<<"$status"
   size 64-64
   data {
     UDP: 198.18.0.2 -> 198.18.0.1
-    UDP: 10000 -> 49150
+    UDP: 10000 -> 4793
     incrementing 36
   }
 }"
