@@ -34,6 +34,7 @@ static const struct key keys[] = {
 	{ "transport.ack_every", K_INT, F(ack_every) },
 	{ "transport.ev_space", K_INT, F(ev_space) },
 	{ "transport.rto_factor", K_DBL, F(rto_factor) },
+	{ "transport.reorder_rtts", K_DBL, F(reorder_rtts) },
 	{ "transport.rto_min_us", K_US, F(rto_min) },
 	{ "transport.base_rtt_us", K_US, F(base_rtt) },
 	{ "pa.port_mark_frac", K_DBL, F(port_mark_frac) },
@@ -92,6 +93,7 @@ int cfg_defaults(struct sim_cfg *c)
 	c->ack_every = 4;
 	c->ev_space = 256;
 	c->rto_factor = 4.0;
+	c->reorder_rtts = 1.0;
 	c->rto_min = 20 * PS_PER_US;
 	c->port_mark_frac = 0.5;
 	c->other_port_max = 0.25;

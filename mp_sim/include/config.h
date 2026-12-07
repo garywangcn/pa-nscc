@@ -42,6 +42,7 @@ struct sim_cfg {
 	/* transport */
 	int mtu_payload, hdr_bytes, ack_every, ev_space;
 	double rto_factor;
+	double reorder_rtts;		/* RACK-style loss inference window */
 	simtime_t rto_min;
 	simtime_t base_rtt;		/* 0 = derive from topology */
 	/* PA-NSCC */
