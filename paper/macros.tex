@@ -1,0 +1,25 @@
+% Shared macros for the paper.
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit,backgrounds,decorations.pathreplacing}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{multirow}
+
+% Simulation results not produced yet. Rendered in red, counted by check.sh.
+\newcommand{\pending}[1]{\textcolor{red}{\textbf{[PENDING:} #1\textbf{]}}}
+\newcommand{\pendingfig}[2]{%
+  \begin{figure}[t]
+    \centering
+    \fbox{\parbox[c][3.2cm][c]{0.92\columnwidth}{\centering\textcolor{red}{\textbf{PENDING simulation data}}}}
+    \caption{#1}
+    \label{#2}
+  \end{figure}}
+
+% Spec references: always "UE 1.1 §x.y"; check.sh verifies x.y against the spec.
+\newcommand{\uespec}[1]{UE~1.1~\S#1}
+\newcommand{\panscc}{PA-NSCC}
+
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,
+  frame=single,framerule=0.3pt,xleftmargin=2pt,xrightmargin=2pt,
+  morekeywords={if,else,for,return,and,or,not,while}}

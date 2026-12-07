@@ -1,0 +1,13 @@
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.toc
+build.out
+main.pdf
+arxiv-build/
+*.tar.gz
+figs/ext/
