@@ -1,0 +1,30 @@
+% Fig. 4: UET send path for a multi-port FEP (UE 1.1).
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  blk/.style={draw, rounded corners=2pt, align=center, minimum height=6mm, fill=gray!8},
+  chg/.style={blk, fill=orange!20},
+  arr/.style={-{Stealth[length=1.4mm]}}
+]
+  \node[blk] (sched) at (0,2.4) {PDS scheduler};
+  \node[chg] (gsp) at (3.4,2.4) {CCC: \texttt{GetSendParams}\\(\texttt{free\_port\_list})};
+  \node[blk] (lb) at (3.4,1.2) {EV choice\\ (oblivious / REPS)};
+  \node[chg] (cwnd) at (0,1.2) {NSCC: one \texttt{cwnd}\\ per CCC};
+  \node[blk] (net) at (6.0,1.8) {port $\rightarrow$\\ fabric};
+  \node[chg] (ack) at (3.4,0.0) {ACK / NACK:\\ EV, M flag, rcvd\_bytes};
+  \node[blk] (pev) at (0,0.0) {\texttt{process\_ev}\\ \& \texttt{NSCC.OnACK}};
+  \draw[arr] (sched) -- node[above] {can send?} (gsp);
+  \draw[arr] (gsp) -- (lb);
+  \draw[arr] (gsp.east) -| node[above, pos=0.25] {port, EV} (net.north);
+  \draw[arr] (net.south) |- (ack.east);
+  \draw[arr] (ack) -- (pev);
+  \draw[arr] (pev) -- (cwnd);
+  \draw[arr] (cwnd) -- (sched);
+  \draw[arr, dashed] (pev.north east) -- node[right, font=\tiny] {mark/skip EV} (lb.south west);
+\end{tikzpicture}
+\caption{The UET send path for a multi-port FEP. Shaded boxes are the
+points that \panscc{} changes: port choice in \texttt{GetSendParams}, the
+feedback carried by acknowledgements, and the single NSCC window.}
+\label{fig:sendpath}
+\end{figure}

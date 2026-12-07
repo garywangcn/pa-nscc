@@ -1,0 +1,40 @@
+% Fig. 2: non-stacked dual-ToR access, normal and after a host-link failure.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  sw/.style={draw, rounded corners=1pt, minimum width=10mm, minimum height=4mm, fill=gray!10},
+  host/.style={draw, minimum width=20mm, minimum height=5mm, fill=blue!6},
+  lnk/.style={-, gray!70}
+]
+  \foreach \x/\o in {0/a, 4.3/b} {
+    \begin{scope}[shift={(\x,0)}]
+      \node[sw] (sp1\o) at (0.4,2.2) {Spine};
+      \node[sw] (sp2\o) at (2.4,2.2) {Spine};
+      \node[sw] (ta\o) at (0.4,1.1) {ToR-A};
+      \node[sw] (tb\o) at (2.4,1.1) {ToR-B};
+      \foreach \t in {ta\o,tb\o} \foreach \s in {sp1\o,sp2\o} \draw[lnk] (\t.north) -- (\s.south);
+      \node[host] (h\o) at (1.4,0) {Host (IP $h$, bond)};
+    \end{scope}
+  }
+  % (a) normal
+  \draw (ha.north west) ++(0.3,0) -- (taa.south) node[midway, left, font=\tiny] {port0};
+  \draw (ha.north east) ++(-0.3,0) -- (tba.south) node[midway, right, font=\tiny] {port1};
+  \node[font=\tiny, align=center] at (1.4,2.65) {/32 $h$ advertised by A and B};
+  \node[font=\tiny, align=center, below] at (ha.south) {same LACP sysID,\\ port ID + offset};
+  \node[font=\bfseries\scriptsize] at (1.4,3.0) {(a) normal};
+  % (b) failure
+  \draw (hb.north west) ++(0.3,0) -- (tab.south) node[midway, left, font=\tiny] {port0};
+  \draw[red!70, thick] (hb.north east) ++(-0.3,0) -- (tbb.south)
+     node[pos=0.5, font=\normalsize, red!70] {$\times$};
+  \node[font=\tiny, align=center, red!70] at (5.7,2.65) {ToR-B withdraws /32 $h$};
+  \node[font=\tiny, align=center, below] at (hb.south) {traffic to $h$ converges\\ to ToR-A after BGP update};
+  \node[font=\bfseries\scriptsize] at (5.7,3.0) {(b) port1 link failure};
+\end{tikzpicture}
+\caption{Non-stacked dual-ToR access as in HPN~\cite{qian2024hpn}. The two
+ToRs share an LACP system ID without a direct link, convert the host's ARP
+entry into a /32 route, and advertise it in BGP. The Spine layer's ECMP hash
+picks which ToR, and thus which host port, receives each packet. A failed
+link is removed from routing only after detection and BGP convergence.}
+\label{fig:dualhomed}
+\end{figure}

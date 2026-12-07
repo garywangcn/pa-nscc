@@ -1,2 +1,119 @@
 \section{Background}
 \label{sec:bg}
+
+\subsection{Dual-Homed, Single-IP Access}
+\label{sec:bg-dualhomed}
+
+In a single-ToR design, both ports of a NIC (or a NIC with one port) connect
+to one ToR, which becomes a single point of failure for every server in the
+rack. A dual-ToR design connects the two ports of each NIC to two different
+ToRs~\cite{qian2024hpn}. The host aggregates the two ports with the Link
+Aggregation Control Protocol (LACP), for example with Linux bonding in
+802.3ad mode, so that both ports carry one IP and one MAC address and either
+port can carry all traffic when the other fails.
+
+\emph{Stacked} dual-ToR solutions (vendor stacking, M-LAG, virtual port
+channels) join the two ToRs with a direct link to synchronize ARP and MAC
+state and to present one LACP system to the host. HPN reports that this
+coupling is itself a major failure source and replaces it with a
+\emph{non-stacked} design in which the two ToRs run
+independently~\cite[\S4.2]{qian2024hpn}. Figure~\ref{fig:dualhomed}
+summarizes that design, which is the one we model:
+\begin{itemize}
+  \item Both ToRs derive the same LACP system ID from a pre-configured,
+        reserved MAC address (00:00:5E:00:01:01) and offset their port IDs,
+        so the host sees one aggregation partner without any ToR-to-ToR link.
+  \item The host duplicates each ARP message on both ports, and each ToR acts
+        as an ARP proxy and disables layer-2 broadcast, so all forwarding,
+        including traffic within a rack, is layer~3.
+  \item Each ToR converts the host's ARP entry into a /32 host route and
+        advertises it in BGP, the routing protocol of the whole
+        fabric~\cite{rfc7938}. The Spine layer therefore holds two equal-cost
+        next hops for every dual-homed host.
+  \item When a host link fails, the corresponding ToR withdraws the ARP entry
+        and the /32 route, and BGP converges to the remaining ToR.
+\end{itemize}
+
+Two properties of this design matter for UET. First, which of a receiver's
+two ports a packet arrives on is decided by the ECMP hash at the Spine
+layer, two hops before the receiver. Second, after a failure the fabric
+keeps delivering packets to the failed port until the ToR detects the
+failure and BGP removes the route, a window whose length depends on the
+failure detection mechanism (LACP timeout, ARP aging) and on BGP
+convergence.
+
+\input{figs/fig2-dualhomed}
+
+\subsection{How RoCE Uses Two Ports: RoCE LAG}
+\label{sec:bg-rocelag}
+
+With RoCE, the NIC driver offloads the host's bond so that one RDMA device
+spans both ports. We describe the mechanism from the upstream Linux
+\texttt{mlx5} driver source~\cite{linux-mlx5-lag}; Figure~\ref{fig:rocelag}
+illustrates it.
+
+\emph{Per-QP logical port.} Every queue pair (QP) gets a logical transmit
+port, \texttt{lag\_tx\_port\_affinity}. The driver assigns it round-robin
+when the QP moves from RESET to INIT, or, when the address handle carries a
+flow label, asks the bond driver which member its transmit hash would select
+(\texttt{xmit\_slave}) and uses that member. All packets of a QP then leave
+through the same physical port.
+
+\emph{Firmware remapping.} The NIC firmware maps logical ports to physical
+ports through a table (\texttt{v2p\_map}). When the bond reports a member as
+down or not enabled for transmission, which for 802.3ad follows the LACP
+state, the driver recomputes the table (\texttt{mlx5\_infer\_tx\_affinity\_mapping})
+by pointing the failed port's logical slots at a live port, and sends the new
+table to firmware. The QPs are not modified; their traffic silently moves to
+the other port. In-flight packets lost on the failed link are recovered by
+RC retransmission.
+
+\emph{Constraints.} The offload is active only when the bond contains exactly
+the NIC's physical function ports and nothing else, and activating or
+deactivating it re-creates the RDMA device. The receive port is again chosen
+by the network, and the standard completion entry does not report it.
+
+RoCE LAG therefore balances at the granularity of a QP and hides port
+changes from the transport. Both choices are reasonable for a transport that
+sends each QP's packets in order on one path; neither fits a transport that
+sprays every packet.
+
+\input{figs/fig3-rocelag}
+
+\subsection{UET Multipath and NSCC}
+\label{sec:bg-uet}
+
+We summarize the parts of UE~1.1 that the rest of the paper relies on; a
+detailed treatment of the UET architecture is given by
+Wang~\cite{wang2026uet}.
+
+\emph{Entropy and spraying.} Each UET packet carries an EV that switches
+include in their ECMP hash; with UDP encapsulation the EV is carried in the
+UDP source port. A congestion control context (CCC) chooses the EV for every
+packet. Besides single-path operation, UE~1.1 permits oblivious spraying,
+which cycles through a space of typically 256 EVs, and path-aware spraying,
+which avoids EVs whose packets were ECN-marked, for example by recycling the
+EVs of unmarked acknowledgements as in REPS~\cite{reps} or by skipping
+marked EVs in a bitmap (\uespec{3.6.16}). Path-aware spraying stops
+skipping marked EVs once most paths are marked, with a recommended default
+threshold of 50\% (\uespec{3.6.16.4}).
+
+\emph{Ports.} For a multi-port FEP, the packet delivery sublayer scheduler
+calls \texttt{GetSendParams(free\_port\_list)}, which returns a port, an EV
+and a credit target (\uespec{3.6.12}). The CCC must map a chosen EV
+consistently to a single outgoing port, so that the EV echoed in an
+acknowledgement identifies one path (\uespec{3.6.16.6}).
+
+\emph{NSCC.} The network-signal-based congestion control (\uespec{3.6.13}),
+based on SMaRTT~\cite{smartt}, keeps one window \texttt{cwnd} for all paths
+of a CCC. It combines the ECN mark echoed in acknowledgements with the
+queueing delay measured from the RTT: it increases the window when delay is
+below a target and no mark is seen, decreases it multiplicatively when both
+a mark and high delay are seen, and ignores a mark alone, which it leaves to
+load balancing. On loss or very high delay, \texttt{quick\_adapt} sets the
+window from the goodput achieved in the last RTT. A NACK caused by trimming
+at the last hop is not used for load balancing, because last-hop congestion
+cannot be avoided by choosing another path (\uespec{3.6.12}).
+Figure~\ref{fig:sendpath} shows this send path.
+
+\input{figs/fig4-uet-sendpath}

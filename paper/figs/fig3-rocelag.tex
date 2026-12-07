@@ -1,0 +1,38 @@
+% Fig. 3: RoCE LAG per-QP logical port and firmware v2p remapping.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  qp/.style={draw, minimum width=8mm, minimum height=3.6mm, fill=blue!6},
+  lp/.style={draw, circle, minimum size=5mm, inner sep=0pt, fill=yellow!15},
+  pp/.style={draw, minimum width=8mm, minimum height=4mm, fill=gray!10},
+  arr/.style={-{Stealth[length=1.4mm]}}
+]
+  \foreach \x/\t/\dead in {0/{(a) normal}/0, 4.2/{(b) P2 down}/1} {
+    \begin{scope}[shift={(\x,0)}]
+      \node[font=\bfseries\scriptsize] at (1.6,2.05) {\t};
+      \node[qp] (q1) at (0,1.5) {QP1};
+      \node[qp] (q2) at (0,0.9) {QP2};
+      \node[qp] (q3) at (0,0.3) {QP3};
+      \node[lp] (l1) at (1.4,1.2) {L1};
+      \node[lp] (l2) at (1.4,0.5) {L2};
+      \node[pp] (p1) at (3.0,1.2) {P1};
+      \node[pp] (p2) at (3.0,0.5) {P2};
+      \draw[arr] (q1) -- (l1); \draw[arr] (q3) -- (l1); \draw[arr] (q2) -- (l2);
+      \draw[arr] (l1) -- (p1);
+      \ifnum\dead=0
+        \draw[arr] (l2) -- (p2);
+      \else
+        \draw[arr, red!70, thick] (l2) -- (p1);
+        \node[red!70, font=\normalsize] at (3.65,0.5) {$\times$};
+      \fi
+      \node[font=\tiny] at (2.2,-0.05) {\texttt{v2p\_map}};
+    \end{scope}
+  }
+\end{tikzpicture}
+\caption{RoCE LAG in the \texttt{mlx5} driver~\cite{linux-mlx5-lag}. Each
+QP is bound to a logical port; firmware maps logical to physical ports. When
+a port fails, only the map changes, so the QP's traffic moves to the other
+port without the transport being told.}
+\label{fig:rocelag}
+\end{figure}
