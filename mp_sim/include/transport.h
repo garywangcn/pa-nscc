@@ -19,6 +19,7 @@ struct pdc *pdc_open(struct transport *tr, int src, int dst, uint64_t bytes, sim
 struct pdc *pdc_open_ex(struct transport *tr, int src, int dst, uint64_t bytes, simtime_t start,
 			enum scheme s, int force_port, pdc_done_fn done, void *arg);
 uint32_t pdc_id(const struct pdc *p);
+enum scheme pdc_scheme(const struct pdc *p);
 void *transport_dst_state(struct transport *tr, int src, int dst);
 
 /* Host's view of its own port (LACP / link state). */

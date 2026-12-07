@@ -28,6 +28,7 @@ struct pdc {
 	bool started, done, rto_armed;
 	uint64_t retx;
 	struct ccc *ccc;
+	enum scheme scheme;
 	pdc_done_fn done_cb;
 	void *arg;
 	/* receiver side */
@@ -56,7 +57,6 @@ struct transport {
 	void **dst_state;		/* [H*H] PA shared maps */
 	simtime_t rto, reorder;
 	uint32_t test_drop_psn;
-	bool aware;
 };
 
 static void host_kick(struct transport *tr, int h, simtime_t now);
@@ -168,31 +168,31 @@ static void host_kick(struct transport *tr, int hi, simtime_t now)
 
 	for (int guard = 0; guard < 4; guard++) {
 		bool idle[2], sent = false;
-		uint8_t mask = 0;
+		uint8_t amask = 0, lmask = 0;	/* port-aware / logical (LAG) views */
 
 		for (int k = 0; k < 2; k++)
 			idle[k] = topo_host_port_idle(tr->t, hi, k);
 		for (int k = 0; k < 2; k++) {
-			if (tr->aware) {
-				if (idle[k] && h->up_det[k])
-					mask |= (uint8_t)(1 << k);
-			} else if (idle[phys_of(h, (uint8_t)k)]) {
-				mask |= (uint8_t)(1 << k);
-			}
+			if (idle[k] && h->up_det[k])
+				amask |= (uint8_t)(1 << k);
+			if (idle[phys_of(h, (uint8_t)k)])
+				lmask |= (uint8_t)(1 << k);
 		}
-		if (!mask || !h->n)
+		if (!(amask | lmask) || !h->n)
 			return;
 		for (int i = 0; i < h->n && !sent; i++) {
 			struct pdc *p = h->pdcs[(h->rr + i) % h->n];
 			struct send_params sp;
 			uint8_t pport;
 
+			bool aware = ccc_port_aware(p->scheme);
+
 			if (!has_data(p))
 				continue;
 			sp.new_data = p->next_new < p->npkts;
-			if (!p->ccc->ops->get_send_params(p->ccc, mask, now, &sp))
+			if (!p->ccc->ops->get_send_params(p->ccc, aware ? amask : lmask, now, &sp))
 				continue;
-			pport = tr->aware ? sp.port : phys_of(h, sp.port);
+			pport = aware ? sp.port : phys_of(h, sp.port);
 			if (!idle[pport])
 				continue;
 			send_one(p, pport, &sp, now);
@@ -437,7 +437,6 @@ struct transport *transport_new(const struct sim_cfg *c, struct sim *s, struct t
 	tr->rto = rto > c->rto_min ? rto : c->rto_min;
 	tr->reorder = (simtime_t)(c->reorder_rtts * (double)topo_base_rtt(t));
 	tr->test_drop_psn = UINT32_MAX;
-	tr->aware = ccc_port_aware(c->scheme);
 	topo_set_callbacks(t, deliver, port_free, tr);
 	return tr;
 }
@@ -505,6 +504,7 @@ struct pdc *pdc_open_ex(struct transport *tr, int src, int dst, uint64_t bytes, 
 		(double)(tr->c.mtu_payload + tr->c.hdr_bytes), p->id, src, dst,
 		tr->c.seed * 1000003ull + p->id, *ds, force_port };
 	p->ccc = ccc_new(s, &env);
+	p->scheme = s;
 	if (tr->npdcs == tr->cap) {
 		tr->cap = tr->cap ? tr->cap * 2 : 64;
 		tr->pdcs = realloc(tr->pdcs, tr->cap * sizeof(*tr->pdcs));
@@ -524,8 +524,8 @@ void transport_host_port_state(struct transport *tr, int host, int port, bool up
 	struct host *h = &tr->hosts[host];
 
 	h->up_det[port] = up;
-	if (tr->aware)
-		for (int i = 0; i < h->n; i++)
+	for (int i = 0; i < h->n; i++)
+		if (ccc_port_aware(h->pdcs[i]->scheme))
 			h->pdcs[i]->ccc->ops->on_port_state(h->pdcs[i]->ccc, (uint8_t)port, up, sim_now(tr->s));
 	host_kick(tr, host, sim_now(tr->s));
 }
@@ -541,6 +541,7 @@ int pdc_dst(const struct pdc *p) { return p->dst; }
 double pdc_ccc_inflight(const struct pdc *p) { return p->ccc->ops->inflight(p->ccc); }
 struct ccc *pdc_ccc(struct pdc *p) { return p->ccc; }
 uint32_t pdc_id(const struct pdc *p) { return p->id; }
+enum scheme pdc_scheme(const struct pdc *p) { return p->scheme; }
 void *transport_dst_state(struct transport *tr, int src, int dst) { return tr->dst_state[src * tr->H + dst]; }
 uint64_t pdc_rcvd_bytes(const struct pdc *p) { return p->r_rcvd; }
 uint64_t pdc_acks_rx_port(const struct pdc *p, int port) { return p->acks_rx[port]; }

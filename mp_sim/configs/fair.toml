@@ -1,0 +1,14 @@
+# Fig. fair: PA-NSCC and NSCC-REPS PDCs share oversubscribed ToR uplinks (4:1).
+scheme = "pa-nscc"
+duration_us = 2000
+sample_interval_us = 0
+[topo]
+tor_pairs = 2
+spines = 2
+hosts_per_pair = 8
+uplink_gbps = 200
+[workload]
+kind = "mix"
+mix_scheme = "nscc-reps"
+flows_per_pair = 1
+flow_bytes = 1073741824

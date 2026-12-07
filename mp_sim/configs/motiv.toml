@@ -1,0 +1,16 @@
+# Fig. motiv / §3.5: one long PDC to a receiver whose port 1 also carries
+# a pinned background flow (ROCELAG on port 1 from the same ToR pair).
+duration_us = 1500
+sample_interval_us = 5
+[topo]
+tor_pairs = 4
+spines = 8
+hosts_per_pair = 4
+[workload]
+kind = "incast"
+incast_dst = 0
+incast_senders = 1
+burst_bytes = 1073741824
+burst_start_us = 0
+bg_flow = true
+flow_bytes = 1073741824

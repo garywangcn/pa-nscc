@@ -1,0 +1,22 @@
+# Fig. failure: hard failure of the receiver's port-1 link; sweep BGP convergence and detour/drop.
+duration_us = 2000
+sample_interval_us = 5
+[topo]
+tor_pairs = 4
+spines = 8
+hosts_per_pair = 4
+[workload]
+kind = "pair"
+pair_src = 0
+pair_dst = 4
+flow_bytes = 1073741824
+[[failure]]
+t_us = 200
+kind = "host_link"
+host = 4
+port = 1
+detect_host_us = 10
+detect_tor_us = 10
+withdraw_us = 0
+bgp_us = 100
+mode = "drop"

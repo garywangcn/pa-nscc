@@ -1,0 +1,7 @@
+# Fig. steady: long-lived permutation on the full fabric.
+duration_us = 1000
+sample_interval_us = 20
+[workload]
+kind = "permutation"
+flow_bytes = 1073741824
+start_jitter_us = 2

@@ -43,6 +43,8 @@ static const struct key keys[] = {
 	{ "pa.probe_interval_rtts", K_DBL, F(probe_interval_rtts) },
 	{ "pa.port_dead_rtts", K_INT, F(port_dead_rtts) },
 	{ "pa.coupling", K_COUPLE, F(coupling) },
+	{ "lb.sat_frac", K_DBL, F(sat_frac) },
+	{ "workload.mix_scheme", K_SCHEME, F(mix_scheme) },
 	{ "scheme", K_SCHEME, F(scheme) },
 	{ "seed", K_U64, F(seed) },
 	{ "duration_us", K_US, F(duration) },
@@ -101,6 +103,8 @@ int cfg_defaults(struct sim_cfg *c)
 	c->probe_interval_rtts = 2.0;
 	c->port_dead_rtts = 4;
 	c->coupling = COUPLE_LIA;
+	c->sat_frac = 0.5;
+	c->mix_scheme = SCH_NSCC_REPS;
 	c->scheme = SCH_NSCC_REPS;
 	c->seed = 1;
 	c->duration = 2 * PS_PER_MS;
@@ -127,7 +131,7 @@ static int set_typed(struct sim_cfg *c, const struct key *k, const char *sval,
 {
 	static const char *hashn[] = { "independent", "polarized" };
 	static const char *ecnn[] = { "red", "step" };
-	static const char *wln[] = { "permutation", "alltoall", "incast", "pair" };
+	static const char *wln[] = { "permutation", "alltoall", "incast", "pair", "mix" };
 	static const char *coupn[] = { "lia", "uniform", "none" };
 	char *p = (char *)c + k->off;
 	int e;
@@ -159,7 +163,7 @@ static int set_typed(struct sim_cfg *c, const struct key *k, const char *sval,
 	case K_SCHEME: e = parse_enum(sval, scheme_names, SCH_COUNT); if (e < 0) break; *(enum scheme *)p = e; return 0;
 	case K_HASH: e = parse_enum(sval, hashn, 2); if (e < 0) break; *(enum hash_mode *)p = e; return 0;
 	case K_ECN: e = parse_enum(sval, ecnn, 2); if (e < 0) break; *(enum ecn_mode *)p = e; return 0;
-	case K_WL: e = parse_enum(sval, wln, 4); if (e < 0) break; *(enum wl_kind *)p = e; return 0;
+	case K_WL: e = parse_enum(sval, wln, 5); if (e < 0) break; *(enum wl_kind *)p = e; return 0;
 	case K_COUPLE: e = parse_enum(sval, coupn, 3); if (e < 0) break; *(enum coupling *)p = e; return 0;
 	}
 	snprintf(err, errlen, "%s: bad value '%s'", k->name, sval ? sval : "?");
@@ -174,9 +178,36 @@ static const struct key *find_key(const char *name)
 	return NULL;
 }
 
+/* "failure.<field>" applies to every configured failure. */
+static int set_failure(struct sim_cfg *c, const char *f, const char *val, char *err, size_t errlen)
+{
+	double v = strtod(val, NULL);
+	simtime_t t = v < 0 ? SIMTIME_NEVER : S_TO_PS(v * 1e-6);
+
+	for (int i = 0; i < c->n_fail; i++) {
+		struct fail_ev *e = &c->fails[i];
+
+		if (!strcmp(f, "t_us")) e->t = t;
+		else if (!strcmp(f, "detect_host_us")) e->detect_host = t;
+		else if (!strcmp(f, "detect_tor_us")) e->detect_tor = t;
+		else if (!strcmp(f, "withdraw_us")) e->withdraw = t;
+		else if (!strcmp(f, "bgp_us")) e->bgp = t;
+		else if (!strcmp(f, "mode")) e->mode = strcmp(val, "detour") ? FAILMODE_DROP : FAILMODE_DETOUR;
+		else {
+			snprintf(err, errlen, "unknown key failure.%s", f);
+			return -1;
+		}
+	}
+	return 0;
+}
+
 int cfg_set(struct sim_cfg *c, const char *key, const char *val, char *err, size_t errlen)
 {
-	const struct key *k = find_key(key);
+	const struct key *k;
+
+	if (!strncmp(key, "failure.", 8))
+		return set_failure(c, key + 8, val, err, errlen);
+	k = find_key(key);
 
 	if (!k) {
 		snprintf(err, errlen, "unknown key %s", key);

@@ -1,0 +1,16 @@
+# Fig. incast: M simultaneous bursts to one receiver with a background flow on its port 1.
+duration_us = 1500
+sample_interval_us = 1
+[topo]
+tor_pairs = 8
+spines = 8
+hosts_per_pair = 4
+[workload]
+kind = "incast"
+incast_dst = 0
+incast_senders = 8
+burst_bytes = 2097152
+burst_start_us = 50
+start_jitter_us = 1
+bg_flow = true
+flow_bytes = 1073741824

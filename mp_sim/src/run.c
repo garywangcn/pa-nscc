@@ -95,6 +95,20 @@ static void wl_alltoall(struct run *R)
 				tag_pdc(R, pdc_open(R->tr, i, j, R->c.flow_bytes, jitter(R), NULL, NULL), TAG_FLOW);
 }
 
+/* Hosts of ToR pair 0 send to the same-index host of pair 1; every other
+ * PDC uses mix_scheme, so both schemes share the senders' ToR uplinks. */
+static void wl_mix(struct run *R)
+{
+	int hpp = R->c.hosts_per_pair;
+
+	for (int i = 0; i < hpp; i++)
+		for (int f = 0; f < R->c.flows_per_pair; f++) {
+			enum scheme s = ((i * R->c.flows_per_pair + f) % 2) ? R->c.mix_scheme : R->c.scheme;
+			tag_pdc(R, pdc_open_ex(R->tr, i, hpp + i, R->c.flow_bytes, jitter(R), s, -1, NULL, NULL),
+				TAG_FLOW);
+		}
+}
+
 static void wl_incast(struct run *R)
 {
 	int H = topo_hosts(R->t), dst = R->c.incast_dst, n = 0;
@@ -219,7 +233,7 @@ static void write_summary(struct run *R, struct run_result *res)
 
 	snprintf(path, sizeof(path), "%s/summary.csv", R->c.out_dir);
 	f = fopen(path, "w");
-	fprintf(f, "pdc,tag,src,dst,bytes,start_ps,end_ps,fct_ps,goodput_gbps,rcvd_bytes,retx,done\n");
+	fprintf(f, "pdc,tag,src,dst,bytes,start_ps,end_ps,fct_ps,goodput_gbps,rcvd_bytes,retx,done,scheme\n");
 	for (int i = 0; i < n; i++) {
 		struct pdc *p = transport_pdc(R->tr, i);
 		bool d = pdc_done(p);
@@ -227,12 +241,13 @@ static void write_summary(struct run *R, struct run_result *res)
 		simtime_t dur = end > pdc_start(p) ? end - pdc_start(p) : 1;
 		uint8_t tag = i < R->ntag ? R->tag[i] : TAG_FLOW;
 
-		fprintf(f, "%d,%s,%d,%d,%llu,%llu,%llu,%llu,%.3f,%llu,%llu,%d\n", i,
+		fprintf(f, "%d,%s,%d,%d,%llu,%llu,%llu,%llu,%.3f,%llu,%llu,%d,%s\n", i,
 			tag == TAG_BURST ? "burst" : tag == TAG_BG ? "bg" : "flow", pdc_src(p), pdc_dst(p),
 			(unsigned long long)pdc_bytes(p), (unsigned long long)pdc_start(p),
 			(unsigned long long)(d ? pdc_end(p) : 0), (unsigned long long)(d ? dur : 0),
 			(double)pdc_rcvd_bytes(p) * 8 / PS_TO_S(dur) / 1e9,
-			(unsigned long long)pdc_rcvd_bytes(p), (unsigned long long)pdc_retx(p), d);
+			(unsigned long long)pdc_rcvd_bytes(p), (unsigned long long)pdc_retx(p), d,
+			scheme_name(pdc_scheme(p)));
 		res->pdcs++;
 		res->pdcs_done += d;
 		if (tag == TAG_BURST) {
@@ -281,6 +296,7 @@ int mp_run(const struct sim_cfg *c, struct run_result *res)
 	case WL_PERMUTATION: wl_permutation(&R); break;
 	case WL_ALLTOALL: wl_alltoall(&R); break;
 	case WL_INCAST: wl_incast(&R); break;
+	case WL_MIX: wl_mix(&R); break;
 	case WL_PAIR:
 		tag_pdc(&R, pdc_open(R.tr, c->pair_src, c->pair_dst, c->flow_bytes, 0, NULL, NULL), TAG_FLOW);
 		break;

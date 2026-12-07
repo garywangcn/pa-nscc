@@ -102,6 +102,7 @@ struct ccc *ccc_base_new(enum scheme s, const struct ccc_env *env)
 	for (int i = 0; i < env->cfg->ev_space; i++)
 		evs[i] = (uint16_t)i;
 	evpool_init(&b->pool, evs, (uint16_t)env->cfg->ev_space, &r);
+	b->pool.sat_frac = env->cfg->sat_frac;
 	b->fixed_ev = (uint16_t)rng_below(&r, (uint32_t)env->cfg->ev_space);
 	b->fixed_port = (uint8_t)(env->force_port >= 0 ? env->force_port : (int)(env->pdc_id % 2));
 	return &b->c;

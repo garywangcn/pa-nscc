@@ -1,0 +1,12 @@
+# Fig. imbalanceN: receive-port split of one PDC in short windows.
+duration_us = 400
+sample_interval_us = 0.168	# one 4200 B packet time at 200 Gb/s
+[topo]
+tor_pairs = 4
+spines = 8
+hosts_per_pair = 2
+[workload]
+kind = "pair"
+pair_src = 0
+pair_dst = 4
+flow_bytes = 1073741824

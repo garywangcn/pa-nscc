@@ -500,8 +500,10 @@ struct ccc *ccc_pa_new(enum scheme s, const struct ccc_env *env)
 		evs[e] = (uint16_t)e;
 		p->tau[e] = (uint8_t)(e % 2);
 	}
-	for (int r = 0; r < 2; r++)
+	for (int r = 0; r < 2; r++) {
 		evpool_init(&p->pool[r], evs, (uint16_t)n, &rg);
+		p->pool[r].sat_frac = env->cfg->sat_frac;
+	}
 	evpool_init(&p->unk, evs, (uint16_t)n, &rg);
 	/* sub-window max = one port's BDP (paper §4.4) */
 	nscc_params_default(&np, env->port_Bps, PS_TO_S(env->base_rtt), env->mtu, env->cfg->trim);

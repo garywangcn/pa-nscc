@@ -9,7 +9,7 @@
 enum scheme { SCH_ROCELAG, SCH_NSCC_OBL, SCH_NSCC_REPS, SCH_PA_MAP, SCH_PA_NSCC, SCH_ORACLE, SCH_COUNT };
 enum hash_mode { HASH_INDEPENDENT, HASH_POLARIZED };
 enum ecn_mode { ECN_RED, ECN_STEP };
-enum wl_kind { WL_PERMUTATION, WL_ALLTOALL, WL_INCAST, WL_PAIR };
+enum wl_kind { WL_PERMUTATION, WL_ALLTOALL, WL_INCAST, WL_PAIR, WL_MIX };
 enum fail_kind { FAIL_HOST_LINK, FAIL_TOR };
 enum fail_mode { FAILMODE_DROP, FAILMODE_DETOUR };
 enum coupling { COUPLE_LIA, COUPLE_UNIFORM, COUPLE_NONE };
@@ -49,6 +49,8 @@ struct sim_cfg {
 	double port_mark_frac, other_port_max, drift_frac, probe_interval_rtts;
 	int port_dead_rtts;
 	enum coupling coupling;
+	double sat_frac;		/* REPS: stop skipping marked EVs at this fraction */
+	enum scheme mix_scheme;		/* WL_MIX: scheme of every other PDC */
 	/* run */
 	enum scheme scheme;
 	uint64_t seed;

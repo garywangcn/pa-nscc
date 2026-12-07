@@ -40,8 +40,9 @@ $(BUILD)/ref_ccc.o: tests/ref_shim/ref_ccc.c $(wildcard include/*.h) | $(BUILD)
 $(BUILD)/test_all: $(LIBOBJS) $(BUILD)/toml.o $(TOBJS) $(BUILD)/ref_cc.o $(BUILD)/ref_ccc.o | $(BUILD)
 	$(CC) $^ -lm -o $@
 
-test: $(BUILD)/test_all
+test: $(BUILD)/test_all $(BUILD)/mp_sim
 	./$(BUILD)/test_all
+	bash tests/test_repro.sh
 
 clean:
 	rm -rf $(BUILD)
