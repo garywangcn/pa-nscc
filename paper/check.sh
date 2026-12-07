@@ -22,7 +22,7 @@ check_undefined() {
 
 check_forbidden() {
 	local hits
-	hits=$(grep -rnwE 'LA|LC|CUF|XGW|IDC 7|jumbo' main.tex macros.tex sections figs tables 2>/dev/null)
+	hits=$(grep -rInwE 'LA|LC|CUF|XGW|IDC 7|jumbo' main.tex macros.tex sections figs tables 2>/dev/null)
 	[ -z "$hits" ] || fail check_forbidden "$hits"
 }
 
