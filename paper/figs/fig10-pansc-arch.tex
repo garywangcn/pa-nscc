@@ -1,0 +1,31 @@
+% Fig. 10: PA-NSCC architecture.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  blk/.style={draw, rounded corners=2pt, align=center, fill=gray!8, minimum height=5mm},
+  new/.style={blk, fill=green!12},
+  arr/.style={-{Stealth[length=1.4mm]}}
+]
+  \node[blk] (sched) at (0,2.8) {PDS scheduler\\ (\texttt{free\_port\_list})};
+  \node[new] (gsp) at (3.6,2.8) {\texttt{GetSendParams}:\\ pick rx port, then EV};
+  \node[new] (sw0) at (2.4,1.6) {NSCC sub-window\\ rx port 0};
+  \node[new] (sw1) at (4.8,1.6) {NSCC sub-window\\ rx port 1};
+  \node[new, minimum width=40mm] (map) at (3.6,0.5) {EV $\rightarrow$ rx-port map $\hat\rho$ (per destination FA)};
+  \node[new] (ack) at (0,0.5) {ACK\_CCX:\\ EV, M, \textbf{rx port}};
+  \node[new] (det) at (0,1.6) {drift / port-dead\\ detector};
+  \draw[arr] (sched) -- (gsp);
+  \draw[arr] (gsp) -- (sw0); \draw[arr] (gsp) -- (sw1);
+  \draw[arr] (map) -- (sw0); \draw[arr] (map) -- (sw1);
+  \draw[arr] (ack) -- (map);
+  \draw[arr] (ack) -- (det);
+  \draw[arr] (det) -- (map);
+  \draw[arr, dashed] (det.north) -- (sched.south);
+  \draw[decorate, decoration={brace, amplitude=3pt}] (1.4,2.05) -- (5.9,2.05)
+    node[midway, above=2pt, font=\tiny] {coupled increase, independent decrease};
+\end{tikzpicture}
+\caption{\panscc{} components (green). The PDC's reliability state is
+unchanged; the CCC learns an EV-to-receive-port map from acknowledgements and
+runs one coupled NSCC sub-window per receive port.}
+\label{fig:arch}
+\end{figure}

@@ -1,2 +1,183 @@
 \section{Design}
 \label{sec:design}
+
+\panscc{} extends the UET congestion management sublayer for dual-homed,
+single-IP hosts. Its starting point is that the receive port is the missing
+piece of information behind all four challenges: once the sender knows which
+receive port each EV reaches, it can account for each port separately,
+balance across them before congestion builds, and recognize a port failure
+as one event. Figure~\ref{fig:arch} shows the components. The reliability
+layer of the PDC (PSNs, SACK, retransmission) is unchanged; all changes are
+in the CCC and in one acknowledgement field.
+
+\input{figs/fig10-pansc-arch}
+
+\subsection{Receive Port in Acknowledgements}
+\label{sec:design-ack}
+
+The receiver records the ingress port of each data packet and, when the
+packet triggers an ACK or NACK, returns that port in the acknowledgement,
+next to the EV it already echoes. We carry it in the extended congestion
+control ACK (ACK\_CCX), whose \texttt{ccx\_type} field exists so that the
+content of \texttt{ack\_ccx\_state} can be extended
+(\uespec{3.5.10.9}); a port index needs at most a few bits. For coalesced
+acknowledgements we follow the specification's rule for the EV and report
+the port of the triggering packet only.
+
+The change is backward compatible. A sender that receives no port
+information from a peer treats the peer as single-port and behaves as the
+baseline. A receiver that is not dual-homed reports port~0 for every packet,
+which makes \panscc{} reduce to NSCC with one sub-window.
+
+\subsection{EV-to-Receive-Port Map}
+\label{sec:design-map}
+
+The sender keeps a map $\hat\rho: \mathcal{E}\to\{0,1,\bot\}$ per
+destination fabric address (FA), not per PDC. Spine ECMP hashes packet
+headers, so all PDCs from one FEP to the same FA see the same mapping, and a
+map learned by one PDC is immediately useful to the others. Each entry holds
+the learned port, the time it was last confirmed, and a confirmation count.
+
+An EV starts as unknown ($\bot$). Packets with unknown EVs are sent under the
+aggregate window (\S\ref{sec:design-subwin}). The first acknowledgement for
+such a packet assigns the EV to the reported port. On a new destination, the
+whole map is learned within the first window of packets, which is a single
+round trip at line rate.
+
+The transmit side keeps the rule of \uespec{3.6.16.6}: every EV has one
+fixed transmit port, $\tau(e)=e \bmod P_{tx}$ by default. Unlike the
+transmit binding in RoCE LAG, $\tau$ is owned by the CCC. If the NIC loses a
+port, the scheduler removes it from \texttt{free\_port\_list} and the CCC
+rebinds the affected EVs itself, so feedback for an EV never silently
+describes another port (\S\ref{sec:prob-a}).
+
+\subsection{Sender Scheduling}
+\label{sec:design-sched}
+
+Listing~\ref{lst:gsp} shows \texttt{GetSendParams}. The CCC first picks a
+receive port $r$ whose sub-window has room, alternating between eligible
+ports in proportion to their free window. It then picks an EV from port
+$r$'s pool whose transmit port is in the free-port list, using REPS-style
+recycling within the pool: EVs of unmarked acknowledgements are reused
+first, marked EVs are skipped for one RTT. Alternating by learned receive
+port removes the short-window imbalance of \S\ref{sec:prob-b} for the PDC's
+own traffic: in any window, the PDC's packets differ between the two
+receive ports by at most one, instead of by $O(\sqrt{N})$.
+
+\begin{lstlisting}[caption={\texttt{GetSendParams} in \panscc.},label={lst:gsp},float=t]
+GetSendParams(free_ports):
+  R = {r : sub[r].alive and sub[r].cwnd - sub[r].inflight >= MTU}
+  if R is empty:
+    if unknown EVs exist and agg_cwnd - agg_inflight >= MTU:
+      e = next unknown EV with tau(e) in free_ports
+      return tau(e), e
+    return NONE                      # not allowed to send
+  r = pick from R, weighted by free window, alternating
+  e = sub[r].pool.recycle_or_next(lambda e: tau(e) in free_ports)
+  sub[r].inflight += pktsize
+  return tau(e), e
+\end{lstlisting}
+
+\subsection{Per-Receive-Port NSCC Sub-Windows}
+\label{sec:design-subwin}
+
+The CCC holds one NSCC instance per receive port. Each sub-window $i$ runs
+the UE~1.1 NSCC state machine (\uespec{3.6.13}) with its own
+\texttt{cwnd}, \texttt{inflight}, base RTT, average delay and quick-adapt
+state. Its maximum window is the bandwidth-delay product of one port, which
+matches the specification's note that the per-plane BDP of a multi-port NIC
+is that of a single port (\uespec{3.6.17}). The aggregate window
+$W=\sum_i w_i$ bounds packets sent on unknown EVs.
+
+\emph{Accounting.} NSCC drives its ACK clock from the receiver's cumulative
+\texttt{rcvd\_bytes}, which is per PDC and cannot be split by port. The
+sender does the split itself: when SACK, a NACK, or loss inference resolves a
+PSN, the sender looks up the EV it used for that PSN, maps it through
+$\hat\rho$, and charges the corresponding sub-window. The cumulative
+\texttt{rcvd\_bytes} is kept as a consistency check.
+
+\emph{Coupling.} If each sub-window increased its window like an independent
+NSCC flow, a PDC whose two sub-windows share a bottleneck in the fabric core
+would take twice its fair share there. We couple the increase as MPTCP's
+linked increases do~\cite{rfc6356}: every increase computed by NSCC for
+sub-window $i$ (fair, proportional or fast increase) is multiplied by
+\[
+  k_i=\min\!\left(1,\ \alpha\,\frac{w_i}{W}\right),\qquad
+  \alpha = W\,\frac{\max_j w_j/\mathit{rtt}_j^2}{\left(\sum_j w_j/\mathit{rtt}_j\right)^2},
+\]
+so the PDC is no more aggressive than one NSCC CCC on a shared bottleneck,
+while a sub-window whose port is uncongested can still grow up to its
+port's capacity. Decreases are not coupled: multiplicative decrease and
+quick adapt act only on the sub-window whose signal triggered them. A
+simpler uniform scaling $k_i=1/K$ for $K$ sub-windows is evaluated as an
+ablation.
+
+\subsection{Attributing Congestion Signals}
+\label{sec:design-attr}
+
+Every congestion signal UET delivers is tied to an EV: the M flag of an ACK,
+the EV of a NACK (whether or not it reports trimming), and the EV recorded
+for a PSN that SACK or a timeout declares lost. \panscc{} maps each signal
+through $\hat\rho$ to a receive port, so it does not depend on trimming or on
+switches marking last-hop trims (Figure~\ref{fig:attr}).
+
+The sub-window of that port processes the signal exactly as NSCC would.
+In addition, the CCC tracks, for each receive port, the fraction of its EVs
+that were marked in the last RTT, and classifies the congestion:
+\begin{itemize}
+  \item \emph{Receive-port congestion} if one port's marked fraction exceeds
+        \texttt{port\_mark\_frac} (0.5) while the other's is below
+        \texttt{other\_port\_max} (0.25). The CCC then sends new packets on
+        the other port's sub-window for one RTT, instead of skipping
+        individual EVs.
+  \item \emph{Path congestion} otherwise. The marked EVs are skipped
+        individually, as in REPS.
+\end{itemize}
+This replaces the 50\% saturation rule of \uespec{3.6.16.4} for multi-port
+receivers: the saturation test is applied per receive port, so one
+congested port never disables load balancing for the other.
+
+\input{figs/fig11-attribution}
+
+\begin{lstlisting}[caption={Signal handling in \panscc.},label={lst:attr},float=t]
+OnSignal(psn, e, rx_rep, marked, kind):
+  if rx_rep != NONE and rx_rep != rho[e]:
+    note_drift(e, rx_rep)          # Sec. 4.6
+  r = rho[e]; o = other(r)
+  sub[r].nscc.on_signal(psn, marked, kind)
+  frac[r].update(e, marked)
+  if frac[r] > port_mark_frac and
+     frac[o] < other_port_max:
+    prefer[o] = now + rtt          # shift to port o
+  else if marked:
+    sub[r].pool.skip(e, rtt)       # per-EV (REPS)
+\end{lstlisting}
+
+\subsection{Failures and Map Drift}
+\label{sec:design-fail}
+
+Figure~\ref{fig:fsm} shows the per-port state machine.
+
+\emph{Drift.} When an acknowledgement reports a receive port different from
+$\hat\rho(e)$, routing has changed for $e$. The CCC moves $e$ to the
+reported port. If more than \texttt{drift\_frac} of the EVs drift within one
+RTT, the change is fabric-wide (for example, a route withdrawal or a remap
+after recovery): the CCC resets the map for that destination and the delay
+state of both sub-windows, rather than trusting history that no longer
+applies.
+
+\emph{Receive-port failure.} If all EVs of one receive port go
+unacknowledged for \texttt{port\_dead\_rtts} RTTs while the other port's EVs
+are acknowledged, the CCC declares the port dead. It moves the port's EVs to
+unknown, stops scheduling the port, and sends one probe packet on one of its
+EVs every \texttt{probe\_interval}. A probe that is acknowledged, or
+acknowledgements that report the port again after BGP restores the route,
+bring the port back. This handles the window of \S\ref{sec:prob-c} in one
+step instead of one EV at a time, and also covers one-sided failures,
+because the decision depends only on what is acknowledged.
+
+\emph{Transmit-port failure.} A local port failure is reported by the NIC;
+the scheduler removes the port from \texttt{free\_port\_list} and the CCC
+rebinds $\tau$ for the affected EVs, keeping their receive-port entries.
+
+\input{figs/fig12-drift-fsm}
