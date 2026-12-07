@@ -30,5 +30,8 @@ bool nscc_can_send(const struct nscc *n);
 void nscc_on_ack(struct nscc *n, double newly_rcvd, bool m, double rtt, double now);
 void nscc_on_nack(struct nscc *n, double bytes, bool trimmed, double rtt, double now);
 void nscc_on_inferred_loss(struct nscc *n, double bytes);
+/* NSCC.AckRequest(): ask for an ACK when the window is (nearly) full or
+ * too small to trigger coalesced ACKs. Call after nscc_on_send(). */
+bool nscc_ack_request(const struct nscc *n, double ack_gen_trigger);
 
 #endif

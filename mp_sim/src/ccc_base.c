@@ -13,32 +13,35 @@ struct base {
 	uint16_t fixed_ev;
 	uint8_t fixed_port;
 	simtime_t rtt;
+	double mtu, ack_trig;
 };
 
 static bool port_ok(void *arg, uint16_t ev) { return (*(uint8_t *)arg >> (ev % 2)) & 1; }
 
-static bool b_gsp(struct ccc *c, uint8_t mask, simtime_t now, uint8_t *port, uint16_t *ev, bool *ack_req)
+static bool b_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_params *sp)
 {
 	struct base *b = (struct base *)c;
 	int e;
 
-	*ack_req = false;
-
 	if (!nscc_can_send(&b->n))
 		return false;
+	b->n.inflight += b->mtu;		/* AckRequest sees this packet in flight */
+	sp->probe = false;
+	sp->ack_req = nscc_ack_request(&b->n, b->ack_trig);
+	b->n.inflight -= b->mtu;
 	if (b->s == SCH_ROCELAG) {
 		if (!((mask >> b->fixed_port) & 1))
 			return false;
-		*port = b->fixed_port;
-		*ev = b->fixed_ev;
+		sp->port = b->fixed_port;
+		sp->ev = b->fixed_ev;
 		return true;
 	}
 	e = b->s == SCH_NSCC_REPS ? evpool_next_reps(&b->pool, now, port_ok, &mask)
 				  : evpool_next_oblivious(&b->pool, port_ok, &mask);
 	if (e < 0)
 		return false;
-	*ev = (uint16_t)e;
-	*port = (uint8_t)(e % 2);
+	sp->ev = (uint16_t)e;
+	sp->port = (uint8_t)(e % 2);
 	return true;
 }
 
@@ -90,6 +93,8 @@ struct ccc *ccc_base_new(enum scheme s, const struct ccc_env *env)
 	b->c.ops = &base_ops;
 	b->s = s;
 	b->rtt = env->base_rtt;
+	b->mtu = env->mtu;
+	b->ack_trig = env->cfg->ack_every * env->mtu;	/* ACK_Gen_Trigger */
 	rng_seed(&r, env->seed);
 	/* CCC BDP spans the sprayed ports (UE 1.1 §3.6.17 informative note) */
 	nscc_params_default(&p, env->port_Bps * nports, PS_TO_S(env->base_rtt), env->mtu, env->cfg->trim);
@@ -98,6 +103,6 @@ struct ccc *ccc_base_new(enum scheme s, const struct ccc_env *env)
 		evs[i] = (uint16_t)i;
 	evpool_init(&b->pool, evs, (uint16_t)env->cfg->ev_space, &r);
 	b->fixed_ev = (uint16_t)rng_below(&r, (uint32_t)env->cfg->ev_space);
-	b->fixed_port = (uint8_t)(env->pdc_id % 2);
+	b->fixed_port = (uint8_t)(env->force_port >= 0 ? env->force_port : (int)(env->pdc_id % 2));
 	return &b->c;
 }

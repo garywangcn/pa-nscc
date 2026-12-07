@@ -35,12 +35,19 @@ struct loss_info {
 	bool m;
 };
 
+/* Output of GetSendParams (UE 1.1 §3.6.12). */
+struct send_params {
+	bool new_data;			/* input: the PDC has unsent new data */
+	uint8_t port;
+	uint16_t ev;
+	bool ack_req;			/* ask the receiver to ACK this packet */
+	bool probe;			/* dead-port probe: carry new data, not a retransmission */
+};
+
 struct ccc;
 struct ccc_ops {
-	/* free_mask: bit k set if port k can take a packet now.
-	 * *ack_req: ask the receiver to ACK this packet (UE 1.1 §3.6.12). */
-	bool (*get_send_params)(struct ccc *c, uint8_t free_mask, simtime_t now,
-				uint8_t *port, uint16_t *ev, bool *ack_req);
+	/* free_mask: bit k set if port k can take a packet now. */
+	bool (*get_send_params)(struct ccc *c, uint8_t free_mask, simtime_t now, struct send_params *sp);
 	void (*on_send)(struct ccc *c, uint32_t psn, uint16_t ev, uint8_t port, uint32_t bytes, simtime_t now);
 	void (*on_ack)(struct ccc *c, const struct ack_info *a, simtime_t now);
 	void (*on_loss)(struct ccc *c, const struct loss_info *l, simtime_t now);
@@ -61,6 +68,7 @@ struct ccc_env {
 	int src, dst;
 	uint64_t seed;
 	void *dst_state;		/* PA: shared per (src, dst) map */
+	int force_port;			/* ROCELAG: pin to this port (-1: pdc_id %% 2) */
 };
 
 struct ccc *ccc_new(enum scheme s, const struct ccc_env *env);

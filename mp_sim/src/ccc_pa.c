@@ -228,17 +228,18 @@ static bool can_sub(const struct pa *p, int r)
 	return subwin(p) ? nscc_can_send(&p->sub[r]) : true;
 }
 
-static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, uint8_t *port, uint16_t *ev, bool *ack_req)
+static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_params *sp)
 {
 	struct pa *p = (struct pa *)c;
 	bool learning;
 	int order[2], cand[2], nc = 0, e = -1, r = -1;
 
-	*ack_req = false;
+	sp->ack_req = false;
+	sp->probe = false;
 	check_dead(p, now);
 	p->pending_probe = false;
 	/* probe a dead receive port */
-	for (int i = 0; i < 2; i++)
+	for (int i = 0; i < 2 && sp->new_data; i++)
 		if (p->dead[i] && now >= p->next_probe[i]) {
 			struct okarg oa = { p, i, mask };
 
@@ -248,9 +249,10 @@ static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, uint8_t *port, ui
 				p->pending = (int8_t)i;
 				p->pending_probe = true;
 				p->st.probes++;
-				*ack_req = true;
-				*ev = (uint16_t)e;
-				*port = p->tau[e];
+				sp->ack_req = true;
+				sp->probe = true;
+				sp->ev = (uint16_t)e;
+				sp->port = p->tau[e];
 				return true;
 			}
 		}
@@ -271,8 +273,9 @@ static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, uint8_t *port, ui
 			if (e >= 0) {
 				p->pending = -1;
 				p->st.unk_sends++;
-				*ev = (uint16_t)e;
-				*port = p->tau[e];
+				sp->ack_req = true;	/* learn the map quickly */
+				sp->ev = (uint16_t)e;
+				sp->port = p->tau[e];
 				return true;
 			}
 		}
@@ -314,10 +317,20 @@ static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, uint8_t *port, ui
 	 * on every ack_every-th packet of each receive port. */
 	if (++p->since_ar[r] >= p->cfg->ack_every) {
 		p->since_ar[r] = 0;
-		*ack_req = true;
+		sp->ack_req = true;
 	}
-	*ev = (uint16_t)e;
-	*port = p->tau[e];
+	{
+		struct nscc *n = subwin(p) ? &p->sub[r] : &p->agg;
+
+		n->inflight += p->mtu;
+		if (nscc_ack_request(n, p->cfg->ack_every * p->mtu)) {
+			sp->ack_req = true;
+			p->since_ar[r] = 0;
+		}
+		n->inflight -= p->mtu;
+	}
+	sp->ev = (uint16_t)e;
+	sp->port = p->tau[e];
 	return true;
 }
 

@@ -97,15 +97,19 @@ static void arm_rto(struct pdc *p, simtime_t at)
 	sim_at(p->tr->s, at, ev_rto, p->tr, p);
 }
 
-static void send_one(struct pdc *p, uint8_t lport, uint8_t pport, uint16_t ev, bool ack_req, simtime_t now)
+static void send_one(struct pdc *p, uint8_t pport, const struct send_params *sp, simtime_t now)
 {
 	struct transport *tr = p->tr;
 	uint32_t psn;
 	struct txrec *r;
 	struct pkt *k;
 	bool retx = false;
+	uint8_t lport = sp->port;
+	uint16_t ev = sp->ev;
 
-	if (p->rtx_n) {
+	/* A probe toward a possibly dead port carries new data when there is
+	 * any, so it never holds up the retransmission blocking CACK. */
+	if (p->rtx_n && !(sp->probe && p->next_new < p->npkts)) {
 		psn = p->rtxq[p->rtx_head];
 		p->rtx_head = (p->rtx_head + 1) % p->npkts;
 		p->rtx_n--;
@@ -146,7 +150,7 @@ static void send_one(struct pdc *p, uint8_t lport, uint8_t pport, uint16_t ev, b
 	k->size = r->bytes;
 	k->payload = pkt_payload(p, psn);
 	k->retx = retx;
-	k->ar = ack_req || psn == p->npkts - 1;
+	k->ar = sp->ack_req || psn == p->npkts - 1;
 	k->tx_time = now;
 	topo_host_send(tr->t, p->src, pport, k);
 }
@@ -180,18 +184,18 @@ static void host_kick(struct transport *tr, int hi, simtime_t now)
 			return;
 		for (int i = 0; i < h->n && !sent; i++) {
 			struct pdc *p = h->pdcs[(h->rr + i) % h->n];
-			uint8_t lport, pport;
-			uint16_t ev;
-			bool ar = false;
+			struct send_params sp;
+			uint8_t pport;
 
 			if (!has_data(p))
 				continue;
-			if (!p->ccc->ops->get_send_params(p->ccc, mask, now, &lport, &ev, &ar))
+			sp.new_data = p->next_new < p->npkts;
+			if (!p->ccc->ops->get_send_params(p->ccc, mask, now, &sp))
 				continue;
-			pport = tr->aware ? lport : phys_of(h, lport);
+			pport = tr->aware ? sp.port : phys_of(h, sp.port);
 			if (!idle[pport])
 				continue;
-			send_one(p, lport, pport, ev, ar, now);
+			send_one(p, pport, &sp, now);
 			h->rr = (h->rr + i + 1) % h->n;
 			sent = true;
 		}
@@ -288,9 +292,11 @@ static void rx_data(struct transport *tr, struct pdc *p, struct pkt *d, simtime_
 	k->src = d->dst; k->dst = d->src; k->pdc = d->pdc;
 	k->psn = d->psn;
 	k->cack_psn = p->r_cack;
-	k->sack_base = p->r_cack;
-	for (int i = 0; i < 64 && p->r_cack + (uint32_t)i < p->npkts; i++)
-		if (p->got[p->r_cack + (uint32_t)i])
+	/* SACK bitmap base is an offset from CACK (UE 1.1 §3.5.10.8
+	 * sack_psn_offset): keep the triggering PSN inside the bitmap. */
+	k->sack_base = d->psn >= p->r_cack + 64 ? d->psn - 63 : p->r_cack;
+	for (int i = 0; i < 64 && k->sack_base + (uint32_t)i < p->npkts; i++)
+		if (p->got[k->sack_base + (uint32_t)i])
 			k->sack_bits |= 1ull << i;
 	k->rcvd_bytes = p->r_rcvd;
 	k->ack_ev = d->ev; k->ack_m = d->ecn; k->ack_rx_port = d->rx_port; k->ack_retx = d->retx;
@@ -470,6 +476,12 @@ static void ev_start(void *ctx, void *arg, simtime_t now)
 struct pdc *pdc_open(struct transport *tr, int src, int dst, uint64_t bytes, simtime_t start,
 		     pdc_done_fn done, void *arg)
 {
+	return pdc_open_ex(tr, src, dst, bytes, start, tr->c.scheme, -1, done, arg);
+}
+
+struct pdc *pdc_open_ex(struct transport *tr, int src, int dst, uint64_t bytes, simtime_t start,
+			enum scheme s, int force_port, pdc_done_fn done, void *arg)
+{
 	struct pdc *p = calloc(1, sizeof(*p));
 	struct host *h = &tr->hosts[src];
 	struct ccc_env env;
@@ -487,12 +499,12 @@ struct pdc *pdc_open(struct transport *tr, int src, int dst, uint64_t bytes, sim
 	p->start = start;
 	p->done_cb = done;
 	p->arg = arg;
-	if (ccc_port_aware(tr->c.scheme) && !*ds)
+	if (ccc_port_aware(s) && !*ds)
 		*ds = pa_dst_state_new(tr->c.ev_space);
 	env = (struct ccc_env){ &tr->c, tr->t, topo_base_rtt(tr->t), topo_port_gbps(tr->t) * 1e9 / 8,
 		(double)(tr->c.mtu_payload + tr->c.hdr_bytes), p->id, src, dst,
-		tr->c.seed * 1000003ull + p->id, *ds };
-	p->ccc = ccc_new(tr->c.scheme, &env);
+		tr->c.seed * 1000003ull + p->id, *ds, force_port };
+	p->ccc = ccc_new(s, &env);
 	if (tr->npdcs == tr->cap) {
 		tr->cap = tr->cap ? tr->cap * 2 : 64;
 		tr->pdcs = realloc(tr->pdcs, tr->cap * sizeof(*tr->pdcs));
@@ -528,6 +540,8 @@ int pdc_src(const struct pdc *p) { return p->src; }
 int pdc_dst(const struct pdc *p) { return p->dst; }
 double pdc_ccc_inflight(const struct pdc *p) { return p->ccc->ops->inflight(p->ccc); }
 struct ccc *pdc_ccc(struct pdc *p) { return p->ccc; }
+uint32_t pdc_id(const struct pdc *p) { return p->id; }
+void *transport_dst_state(struct transport *tr, int src, int dst) { return tr->dst_state[src * tr->H + dst]; }
 uint64_t pdc_rcvd_bytes(const struct pdc *p) { return p->r_rcvd; }
 uint64_t pdc_acks_rx_port(const struct pdc *p, int port) { return p->acks_rx[port]; }
 int transport_npdcs(const struct transport *tr) { return (int)tr->npdcs; }

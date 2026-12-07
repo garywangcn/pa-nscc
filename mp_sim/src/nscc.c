@@ -192,6 +192,11 @@ void nscc_on_nack(struct nscc *n, double bytes, bool trimmed, double rtt, double
 		n->cwnd = fmax(n->cwnd - bytes, n->p.mtu);
 }
 
+bool nscc_ack_request(const struct nscc *n, double ack_gen_trigger)
+{
+	return n->cwnd - n->inflight < n->p.mtu || n->cwnd < ack_gen_trigger;
+}
+
 void nscc_on_inferred_loss(struct nscc *n, double bytes)
 {
 	n->cwnd = fmax(n->cwnd - bytes, n->p.mtu);

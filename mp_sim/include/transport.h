@@ -15,6 +15,11 @@ void transport_free(struct transport *tr);
 
 struct pdc *pdc_open(struct transport *tr, int src, int dst, uint64_t bytes, simtime_t start,
 		     pdc_done_fn done, void *arg);
+/* As pdc_open, with a per-PDC scheme and (ROCELAG) pinned port. */
+struct pdc *pdc_open_ex(struct transport *tr, int src, int dst, uint64_t bytes, simtime_t start,
+			enum scheme s, int force_port, pdc_done_fn done, void *arg);
+uint32_t pdc_id(const struct pdc *p);
+void *transport_dst_state(struct transport *tr, int src, int dst);
 
 /* Host's view of its own port (LACP / link state). */
 void transport_host_port_state(struct transport *tr, int host, int port, bool up);

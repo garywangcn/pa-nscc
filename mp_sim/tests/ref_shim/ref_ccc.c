@@ -16,21 +16,22 @@ struct refc {
 
 void uet_cc_state_update(void *handle, bool can_send) { ((struct refc *)handle)->ready = can_send; }
 
-static bool r_gsp(struct ccc *c, uint8_t mask, simtime_t now, uint8_t *port, uint16_t *ev, bool *ack_req)
+static bool r_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_params *sp)
 {
 	struct refc *r = (struct refc *)c;
 	uint32_t e;
 
-	*ack_req = false;
+	sp->ack_req = false;
+	sp->probe = false;
 
 	ref_sim_now_ps = now;
 	if (!r->ready)
 		return false;
 	e = uet_cc_send_complete(r->cc, (uint32_t)r->mtu, false);
-	*ev = (uint16_t)e;
-	*port = (uint8_t)(e % 2);
-	if (!((mask >> *port) & 1))
-		*port = (uint8_t)(1 - *port);
+	sp->ev = (uint16_t)e;
+	sp->port = (uint8_t)(e % 2);
+	if (!((mask >> sp->port) & 1))
+		sp->port = (uint8_t)(1 - sp->port);
 	r->inflight += r->mtu;
 	return true;
 }

@@ -34,7 +34,7 @@ REFINC := -Itests/ref_shim/include -include tests/ref_shim/sim_clock.h
 $(BUILD)/ref_cc.o: ../cc/uet_cc_st.c tests/ref_shim/sim_clock.h | $(BUILD)
 	$(CC) -std=gnu99 -O2 -w $(REFINC) -I../cc -c $< -o $@
 
-$(BUILD)/ref_ccc.o: tests/ref_shim/ref_ccc.c | $(BUILD)
+$(BUILD)/ref_ccc.o: tests/ref_shim/ref_ccc.c $(wildcard include/*.h) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/test_all: $(LIBOBJS) $(BUILD)/toml.o $(TOBJS) $(BUILD)/ref_cc.o $(BUILD)/ref_ccc.o | $(BUILD)

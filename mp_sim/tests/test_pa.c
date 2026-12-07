@@ -19,7 +19,7 @@ static struct u mku(enum scheme s, bool fill)
 	if (fill)
 		for (int e = 0; e < 256; e++)
 			pa_map_set(u.map, (uint16_t)e, (e / 2) % 2);	/* rx port pattern */
-	struct ccc_env env = { &u.c, NULL, RTT, 25e9, 4200, 0, 0, 1, 7, u.map };
+	struct ccc_env env = { &u.c, NULL, RTT, 25e9, 4200, 0, 0, 1, 7, u.map, -1 };
 	u.cc = ccc_new(s, &env);
 	return u;
 }
@@ -28,13 +28,12 @@ static void freeu(struct u *u) { u->cc->ops->free(u->cc); pa_dst_state_free(u->m
 static uint32_t next_psn;
 static int send1(struct u *u, simtime_t now, uint16_t *evo)
 {
-	uint8_t port; uint16_t ev;
-	bool ar;
-	if (!u->cc->ops->get_send_params(u->cc, 3, now, &port, &ev, &ar))
+	struct send_params sp = { .new_data = true };
+	if (!u->cc->ops->get_send_params(u->cc, 3, now, &sp))
 		return -1;
-	u->cc->ops->on_send(u->cc, next_psn++, ev, port, 4200, now);
-	if (evo) *evo = ev;
-	return pa_map_get(u->map, ev);
+	u->cc->ops->on_send(u->cc, next_psn++, sp.ev, sp.port, 4200, now);
+	if (evo) *evo = sp.ev;
+	return pa_map_get(u->map, sp.ev);
 }
 
 static void ack1(struct u *u, uint32_t psn, uint16_t ev, int rx, bool m, double rtt_s, simtime_t now)
