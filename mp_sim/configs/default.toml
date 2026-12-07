@@ -1,0 +1,14 @@
+# Defaults (design spec §6); every key may be overridden per scenario.
+scheme = "nscc-reps"
+seed = 1
+duration_us = 2000
+[topo]
+tor_pairs = 8
+spines = 8
+hosts_per_pair = 16
+port_gbps = 200
+hash_mode = "independent"
+[switch]
+trim = true
+[workload]
+kind = "permutation"
