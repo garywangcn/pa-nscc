@@ -18,13 +18,19 @@ Ultra Ethernet Transport (UET)~\cite{uespec11,uet-design-arxiv} changes how
 traffic uses such a host. Instead of pinning a flow to one path, a UET
 packet delivery context (PDC) sprays packets across many paths by varying an
 \emph{entropy value} (EV) carried in each packet, and its congestion
-controller steers away from congested paths using per-EV feedback. The
-specification supports hosts with several ports, but it fully specifies only
-two cases: separate network planes that share one address, and a single
-plane in which anycast routing chooses among a host's ports
-(\uespec{3.6.16.6}). Link aggregation (LAG) attachment, single-switch or
-multi-chassis, is listed as a valid deployment, but how a PDC should behave
-on such a host is left open.
+controller steers away from congested paths using per-EV feedback. UE~1.1
+lists link aggregation to one switch or to several switches among valid
+multi-port deployments (\uespec{1.3}), and a dual-homed host whose /32 route
+is advertised by both ToRs is the specification's ``multi-port, single
+plane, one IP address'' case, which it supports (\uespec{3.6.16.6.2}).
+Support, however, amounts to one rule for the sender, that each EV must
+leave through one port, and the remark that the receive port ``is determined
+by the switches hashing the EV''. The specification gives no feedback about
+the receive port and no guidance for congestion control or failures in this
+configuration. The problem is real: HPN measured a 3$\times$ load
+difference between the two ToR ports toward the same NIC when its
+dual-homed hosts sat behind a single-plane Clos tier, and moved to a
+dual-plane design to remove it~\cite[\S6.1]{qian2024hpn}.
 
 This gap matters because the dual-homed host breaks assumptions that UET's
 multipath machinery relies on. Figure~\ref{fig:overview} shows the

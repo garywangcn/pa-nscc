@@ -67,10 +67,12 @@ $1/\sqrt{N}$ model}.
 also selects the receiver's ToR at the Spine. If the two hash stages use
 correlated functions or bits, the EVs that reach a given Spine are not a
 uniform sample, and their split at that Spine can be strongly skewed. HPN
-reports that the low entropy of LLM traffic makes ECMP prone to polarization
-and avoids it in its aggregation layer by design~\cite{qian2024hpn}. A
-sprayed PDC does not have low entropy, but it relies on the two stages being
-independent, which the sender cannot check.
+observed exactly this toward dual-homed NICs: with a single-plane Clos tier,
+the two ToR ports facing the same NIC carried loads differing by
+3$\times$ in a production training job~\cite[\S6.1]{qian2024hpn}. That
+traffic used few flows; a sprayed PDC has far more entropy, but it still
+relies on the two hash stages being independent, which the sender cannot
+check.
 
 \emph{Micro-incast across senders.} Each sender can at best balance its own
 traffic. The sum of several senders' traffic at $R$ can still concentrate on
@@ -85,13 +87,16 @@ binomial model.}{fig:imbalanceN}
 \subsection{(c) Adjusting EVs after Failures}
 \label{sec:prob-c}
 
-Figure~\ref{fig:timeline} traces a failure of the link between $R$'s port~1
-and its ToR. Until the ToR detects the failure (through LACP or loss of the
-ARP entry), withdraws the /32 route, and BGP converges at the Spines, every
-packet whose EV hashes to port~1 is dropped. That is about half of the PDC's
-packets, and the window lasts from the detection time through BGP
-convergence. We treat this window as a parameter rather than a constant,
-because it depends on timers that differ between deployments.
+Figure~\ref{fig:timeline} traces a fault on the link between $R$'s port~1
+and its ToR. Until the ToR detects the fault, every packet whose EV hashes
+to port~1 is lost: about half of the PDC's packets. For a hard link failure
+detection is fast, but for a soft or one-sided fault it waits for LACP
+timeouts or ARP aging. After detection the ToR withdraws the /32 route; until
+BGP converges at the Spines, packets for port~1 still reach that ToR and are
+either detoured through the fabric to the other ToR, arriving late and out
+of order, or dropped. We treat detection and convergence times, and the
+detour-or-drop behavior, as parameters, because they depend on timers and
+routing configuration that differ between deployments.
 
 UE~1.1 lets a CCC stop using EVs that keep timing out, so that it can route
 around failures before the routing protocol does (\uespec{3.6.16.5}). This
@@ -123,11 +128,13 @@ Figure~\ref{fig:nsccflow} follows NSCC's per-ACK decision when receive
 port~1 is congested and port~0 is not. ACKs for EVs with $\rho(e)=1$ carry
 ECN marks and high delay and trigger multiplicative decrease; ACKs for
 $\rho(e)=0$ carry neither and trigger proportional increase. Both act on the
-same window. With the PDC's EVs split evenly over the receive ports, the
-window settles where port~1's queue is controlled, so the PDC sends about
-twice port~1's available rate and leaves port~0 underused. If port~1's
-available capacity is $c_1<c_0$, the PDC gets close to $2c_1$ instead of
-$c_0+c_1$. A loss or a burst of high delay on port~1 triggers
+same window. Under oblivious spraying the PDC sends equal traffic to both
+receive ports whatever its window is, so the rate to each port is bounded by
+port~1's available capacity $c_1<c_0$, and the PDC gets at most $2c_1$
+instead of $c_0+c_1$; the shared window only decides how close to that
+bound it gets. Path-aware spraying such as REPS can move traffic toward
+port~0 by recycling its unmarked EVs, but only until the saturation rule
+discussed below stops it from skipping marked EVs. A loss or a burst of high delay on port~1 triggers
 \texttt{quick\_adapt}, which sets the whole window from the goodput of the
 last RTT and also cuts the traffic to port~0.
 

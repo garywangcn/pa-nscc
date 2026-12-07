@@ -49,7 +49,10 @@ fixed transmit port, $\tau(e)=e \bmod P_{tx}$ by default. Unlike the
 transmit binding in RoCE LAG, $\tau$ is owned by the CCC. If the NIC loses a
 port, the scheduler removes it from \texttt{free\_port\_list} and the CCC
 rebinds the affected EVs itself, so feedback for an EV never silently
-describes another port (\S\ref{sec:prob-a}).
+describes another port (\S\ref{sec:prob-a}). Because the sender's ToR
+hash, and therefore the Spine that chooses the receive port, depends on the
+transmit port, an entry of $\hat\rho$ is valid for the pair
+$(e,\tau(e))$; rebinding $\tau(e)$ resets $\hat\rho(e)$ to unknown.
 
 \subsection{Sender Scheduling}
 \label{sec:design-sched}
@@ -59,21 +62,28 @@ receive port $r$ whose sub-window has room, alternating between eligible
 ports in proportion to their free window. It then picks an EV from port
 $r$'s pool whose transmit port is in the free-port list, using REPS-style
 recycling within the pool: EVs of unmarked acknowledgements are reused
-first, marked EVs are skipped for one RTT. Alternating by learned receive
-port removes the short-window imbalance of \S\ref{sec:prob-b} for the PDC's
-own traffic: in any window, the PDC's packets differ between the two
-receive ports by at most one, instead of by $O(\sqrt{N})$.
+first, marked EVs are skipped for one RTT. When both sub-windows have room
+and neither port is avoided, the choice alternates strictly, so the packets
+the PDC \emph{sends} toward the two receive ports differ by at most one in
+any window, instead of by $O(\sqrt{N})$; arrival order at the receiver can
+still differ by the paths' delay variation. While a port is avoided after
+receive-port congestion (\S\ref{sec:design-attr}), the other port is
+preferred until the avoidance expires.
 
 \begin{lstlisting}[caption={\texttt{GetSendParams} in \panscc.},label={lst:gsp},float=t]
 GetSendParams(free_ports):
-  R = {r : sub[r].alive and sub[r].cwnd - sub[r].inflight >= MTU}
+  R = {r : sub[r].alive and
+           sub[r].cwnd - sub[r].inflight >= MTU}
   if R is empty:
-    if unknown EVs exist and agg_cwnd - agg_inflight >= MTU:
+    if unknown EVs exist and
+       sum(cwnd) - sum(inflight) - unk_inflight >= MTU:
       e = next unknown EV with tau(e) in free_ports
+      unk_inflight += pktsize
       return tau(e), e
-    return NONE                      # not allowed to send
-  r = pick from R, weighted by free window, alternating
-  e = sub[r].pool.recycle_or_next(lambda e: tau(e) in free_ports)
+    return NONE                    # not allowed to send
+  P = {r in R : now >= avoid[r]}   # set by OnSignal
+  r = alternate over (P if P else R)
+  e = sub[r].pool.recycle_or_next(tau(e) in free_ports)
   sub[r].inflight += pktsize
   return tau(e), e
 \end{lstlisting}
@@ -98,16 +108,19 @@ $\hat\rho$, and charges the corresponding sub-window. The cumulative
 
 \emph{Coupling.} If each sub-window increased its window like an independent
 NSCC flow, a PDC whose two sub-windows share a bottleneck in the fabric core
-would take twice its fair share there. We couple the increase as MPTCP's
-linked increases do~\cite{rfc6356}: every increase computed by NSCC for
-sub-window $i$ (fair, proportional or fast increase) is multiplied by
+would take about twice its fair share there. We borrow the linked increase
+of MPTCP~\cite{rfc6356}: the fair and proportional increases computed by
+NSCC for sub-window $i$, and its additive term \texttt{eta}, are multiplied
+by
 \[
   k_i=\min\!\left(1,\ \alpha\,\frac{w_i}{W}\right),\qquad
   \alpha = W\,\frac{\max_j w_j/\mathit{rtt}_j^2}{\left(\sum_j w_j/\mathit{rtt}_j\right)^2},
 \]
-so the PDC is no more aggressive than one NSCC CCC on a shared bottleneck,
-while a sub-window whose port is uncongested can still grow up to its
-port's capacity. Decreases are not coupled: multiplicative decrease and
+while fast increase, which NSCC uses only when the delay is near zero and
+which is capped by each sub-window's maximum window, is left uncoupled.
+RFC~6356 proves its fairness bound for a loss-based window; NSCC's decrease
+is driven by delay, so for \panscc{} the bound is a design goal, which we
+check in \S\ref{sec:eval-fair}, not a guarantee. Decreases are not coupled: multiplicative decrease and
 quick adapt act only on the sub-window whose signal triggered them. A
 simpler uniform scaling $k_i=1/K$ for $K$ sub-windows is evaluated as an
 ablation.
@@ -148,7 +161,7 @@ OnSignal(psn, e, rx_rep, marked, kind):
   frac[r].update(e, marked)
   if frac[r] > port_mark_frac and
      frac[o] < other_port_max:
-    prefer[o] = now + rtt          # shift to port o
+    avoid[r] = now + rtt           # prefer port o
   else if marked:
     sub[r].pool.skip(e, rtt)       # per-EV (REPS)
 \end{lstlisting}
@@ -178,6 +191,7 @@ because the decision depends only on what is acknowledged.
 
 \emph{Transmit-port failure.} A local port failure is reported by the NIC;
 the scheduler removes the port from \texttt{free\_port\_list} and the CCC
-rebinds $\tau$ for the affected EVs, keeping their receive-port entries.
+rebinds $\tau$ for the affected EVs and resets their receive-port entries
+to unknown, since a new transmit port generally changes the receive port.
 
 \input{figs/fig12-drift-fsm}

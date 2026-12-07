@@ -31,7 +31,8 @@
   \node[font=\tiny, align=center, below] at (hb.south) {traffic to $h$ converges\\ to ToR-A after BGP update};
   \node[font=\bfseries\scriptsize] at (5.7,3.0) {(b) port1 link failure};
 \end{tikzpicture}
-\caption{Non-stacked dual-ToR access as in HPN~\cite{qian2024hpn}. The two
+\caption{Non-stacked dual-ToR access~\cite[\S4.2]{qian2024hpn} in a
+single-plane Leaf-Spine fabric. The two
 ToRs share an LACP system ID without a direct link, convert the host's ARP
 entry into a /32 route, and advertise it in BGP. The Spine layer's ECMP hash
 picks which ToR, and thus which host port, receives each packet. A failed

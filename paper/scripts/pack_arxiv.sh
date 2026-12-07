@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-pending=$(grep -rhoE '\\pending(fig)?\{' main.tex sections figs tables | wc -l | tr -d ' ')
+pending=$( { grep -rhoE '\\pending(fig)?\{' main.tex sections figs tables || true; } | wc -l | tr -d ' ')
 if [ "$pending" -gt 0 ] && [ "${ALLOW_PENDING:-0}" != 1 ]; then
 	echo "PENDING: $pending placeholders remain; refusing to pack (set ALLOW_PENDING=1 for a draft)" >&2
 	exit 1

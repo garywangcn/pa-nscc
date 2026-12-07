@@ -16,8 +16,8 @@
   \draw[decorate, decoration={brace, amplitude=3pt, mirror}] (0.4,-0.75) -- (6.6,-0.75)
     node[midway, below=3pt, font=\tiny] {detection + withdrawal + convergence: a swept parameter};
 \end{tikzpicture}
-\caption{A failure of the link to receive port 1. Until routing converges,
-the EVs that hash to that port are dropped; the CCC learns this one EV at a
-time.}
+\caption{A fault on the link to receive port 1. Until the ToR detects it,
+the EVs that hash to that port are dropped; until BGP converges they are
+detoured or dropped. The CCC learns this one EV at a time.}
 \label{fig:timeline}
 \end{figure}

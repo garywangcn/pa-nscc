@@ -2,8 +2,8 @@
 \label{sec:conclusion}
 
 Dual-homed, single-IP hosts are a common way to survive access-layer
-failures, but UET's multipath design leaves their behavior largely
-unspecified. We showed that the missing piece is the receive port: it is
+failures. UET supports them as a single-plane, one-address multi-port
+configuration, but specifies little beyond a transmit-side rule. We showed that the missing piece is the receive port: it is
 chosen by Spine hashing, invisible to the sender, and behind uneven load,
 slow failure recovery, and a single NSCC window that is throttled by the
 busier port. \panscc{} returns the receive port in acknowledgements, learns

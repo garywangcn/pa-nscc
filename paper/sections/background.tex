@@ -15,10 +15,11 @@ port can carry all traffic when the other fails.
 \emph{Stacked} dual-ToR solutions (vendor stacking, M-LAG, virtual port
 channels) join the two ToRs with a direct link to synchronize ARP and MAC
 state and to present one LACP system to the host. HPN reports that this
-coupling is itself a major failure source and replaces it with a
-\emph{non-stacked} design in which the two ToRs run
+coupling is itself a major failure source~\cite[\S4.1]{qian2024hpn} and
+replaces it with a \emph{non-stacked} design in which the two ToRs run
 independently~\cite[\S4.2]{qian2024hpn}. Figure~\ref{fig:dualhomed}
-summarizes that design, which is the one we model:
+summarizes that access design in a single-plane Leaf-Spine fabric, which is
+the setting we model:
 \begin{itemize}
   \item Both ToRs derive the same LACP system ID from a pre-configured,
         reserved MAC address (00:00:5E:00:01:01) and offset their port IDs,
@@ -28,19 +29,25 @@ summarizes that design, which is the one we model:
         including traffic within a rack, is layer~3.
   \item Each ToR converts the host's ARP entry into a /32 host route and
         advertises it in BGP, the routing protocol of the whole
-        fabric~\cite{rfc7938}. The Spine layer therefore holds two equal-cost
-        next hops for every dual-homed host.
+        fabric~\cite{rfc7938}. In a single-plane fabric, every Spine
+        therefore holds two equal-cost next hops for every dual-homed host.
+        (HPN instead makes its second tier dual-plane, so that traffic from
+        port~0 reaches only port~0~\cite[\S3]{qian2024hpn}; we return to
+        this alternative in \S\ref{sec:discussion}.)
   \item When a host link fails, the corresponding ToR withdraws the ARP entry
         and the /32 route, and BGP converges to the remaining ToR.
 \end{itemize}
 
-Two properties of this design matter for UET. First, which of a receiver's
-two ports a packet arrives on is decided by the ECMP hash at the Spine
-layer, two hops before the receiver. Second, after a failure the fabric
-keeps delivering packets to the failed port until the ToR detects the
-failure and BGP removes the route, a window whose length depends on the
-failure detection mechanism (LACP timeout, ARP aging) and on BGP
-convergence.
+Two properties of this design matter for UET. First, in a single-plane
+fabric, which of a receiver's two ports a packet arrives on is decided by
+the ECMP hash at the Spine layer, two hops before the receiver. Second,
+failures are not hidden instantly. A hard link failure is detected by loss
+of signal within milliseconds; the ToR then removes its /32 route, and while
+BGP converges, the Spines still send some packets to that ToR, which either
+forwards them back up through the fabric toward the other ToR (a detour) or
+drops them, depending on its routing state. Soft or one-sided faults, where
+the link stays up but does not forward in one direction, are detected only
+by LACP timeouts or ARP aging and black-hole traffic until then.
 
 \input{figs/fig2-dualhomed}
 

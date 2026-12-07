@@ -2,9 +2,11 @@
 Many data centers attach servers to two top-of-rack switches through two
 NIC ports that share one IP address, so that hosts survive link and switch
 failures. Ultra Ethernet Transport (UET) sprays the packets of each
-connection over many paths, but its specification fully covers only hosts
-whose ports sit on separate network planes. On a dual-homed, single-IP
-host, the sender chooses the transmit port of each packet while an ECMP hash
+connection over many paths. Its specification admits such hosts as a
+multi-port, single-plane, one-address configuration, but for this case it
+specifies only that each entropy value must leave through one port, and
+notes that switches choose the receive port by hashing. On a dual-homed,
+single-IP host, the sender chooses the transmit port of each packet while an ECMP hash
 in the Spine layer chooses the receive port, out of the sender's sight. We
 show that this causes four problems for a UET packet delivery context:
 transmit-port bindings that the host can silently break, uneven load on the

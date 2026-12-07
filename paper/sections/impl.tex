@@ -1,6 +1,8 @@
 \section{Implementation}
 \label{sec:impl}
 
+\pending{The simulator is being implemented; this section describes its
+design and will be updated to match the released code.}
 We built \texttt{mp\_sim}, a packet-level discrete-event simulator written in
 C, to evaluate \panscc{} and the baselines under identical conditions.
 
@@ -55,7 +57,10 @@ under a simulated-time shim.
 given times. Separate parameters control when the host detects a link
 failure (LACP), when the ToR detects it, when the ToR withdraws the /32
 route (ARP aging), and how long BGP takes to update the Spines; one-sided
-failures set one of the detection times to infinity. We sweep these
+failures set one of the detection times to infinity. Between route
+withdrawal and BGP convergence, a ToR that no longer reaches a host either
+detours the host's packets back through a Spine to the host's other ToR or
+drops them; the choice is a parameter. We sweep these
 parameters instead of fixing them to measured values.
 
 \emph{Validation.} Before producing results we check event ordering and
