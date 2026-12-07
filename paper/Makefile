@@ -10,6 +10,9 @@ main.pdf: main.tex macros.tex refs.bib $(wildcard sections/*.tex figs/*.tex tabl
 	$(TEX) main.tex >/dev/null
 	$(TEX) main.tex >/dev/null
 
+arxiv: main.pdf
+	bash scripts/pack_arxiv.sh
+
 clean:
 	rm -f *.aux *.bbl *.blg *.log *.out *.toc *.fls *.fdb_latexmk main.pdf build.out
-	rm -rf arxiv-build arxiv-submission.tar.gz figs/ext
+	rm -rf arxiv-build arxiv-submission.tar.gz
