@@ -28,6 +28,7 @@ uint64_t pdc_retx(const struct pdc *p);
 int pdc_src(const struct pdc *p);
 int pdc_dst(const struct pdc *p);
 double pdc_ccc_inflight(const struct pdc *p);
+uint64_t pdc_rcvd_bytes(const struct pdc *p);	/* accepted at the receiver */
 uint64_t pdc_acks_rx_port(const struct pdc *p, int port);
 int transport_npdcs(const struct transport *tr);
 struct pdc *transport_pdc(struct transport *tr, int i);

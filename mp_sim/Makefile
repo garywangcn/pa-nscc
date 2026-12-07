@@ -30,7 +30,14 @@ $(BUILD)/toml.o: $(TOML) | $(BUILD)
 $(BUILD)/mp_sim: $(LIBOBJS) $(BUILD)/toml.o $(if $(wildcard src/main.c),$(BUILD)/main.o) | $(BUILD)
 	$(CC) $^ -lm -o $@
 
-$(BUILD)/test_all: $(LIBOBJS) $(BUILD)/toml.o $(TOBJS) | $(BUILD)
+REFINC := -Itests/ref_shim/include -include tests/ref_shim/sim_clock.h
+$(BUILD)/ref_cc.o: ../cc/uet_cc_st.c tests/ref_shim/sim_clock.h | $(BUILD)
+	$(CC) -std=gnu99 -O2 -w $(REFINC) -I../cc -c $< -o $@
+
+$(BUILD)/ref_ccc.o: tests/ref_shim/ref_ccc.c | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/test_all: $(LIBOBJS) $(BUILD)/toml.o $(TOBJS) $(BUILD)/ref_cc.o $(BUILD)/ref_ccc.o | $(BUILD)
 	$(CC) $^ -lm -o $@
 
 test: $(BUILD)/test_all

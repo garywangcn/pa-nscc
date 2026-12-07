@@ -63,6 +63,8 @@ struct ccc_env {
 };
 
 struct ccc *ccc_new(enum scheme s, const struct ccc_env *env);
+/* Tests only: when set, ccc_new() uses this factory instead. */
+extern struct ccc *(*ccc_test_factory)(const struct ccc_env *env);
 /* Port-aware schemes see physical ports and are told about port state;
  * others see logical ports that the host remaps silently (RoCE-LAG-like). */
 bool ccc_port_aware(enum scheme s);

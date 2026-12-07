@@ -526,6 +526,7 @@ uint64_t pdc_retx(const struct pdc *p) { return p->retx; }
 int pdc_src(const struct pdc *p) { return p->src; }
 int pdc_dst(const struct pdc *p) { return p->dst; }
 double pdc_ccc_inflight(const struct pdc *p) { return p->ccc->ops->inflight(p->ccc); }
+uint64_t pdc_rcvd_bytes(const struct pdc *p) { return p->r_rcvd; }
 uint64_t pdc_acks_rx_port(const struct pdc *p, int port) { return p->acks_rx[port]; }
 int transport_npdcs(const struct transport *tr) { return (int)tr->npdcs; }
 struct pdc *transport_pdc(struct transport *tr, int i) { return tr->pdcs[i]; }
