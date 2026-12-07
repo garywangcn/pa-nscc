@@ -19,6 +19,9 @@ struct nscc {
 	double qa_endtime, last_adjust_time, last_dec_time, avg_delay;
 	bool trigger_qa, increase_mode, have_delay;
 	double inc_scale;	/* PA-NSCC coupling k_i on fair/proportional/eta; 1 = off */
+	/* counters (diagnostics) */
+	unsigned long n_md, n_qa, n_nack, n_loss, n_acks, n_marked, n_rtt;
+	double sum_delay;
 };
 
 void nscc_params_default(struct nscc_params *p, double linkspeed_Bps, double base_rtt_s,

@@ -56,6 +56,7 @@ struct pa {
 	simtime_t avoid[2], last_ack[2], next_probe[2];
 	bool dead[2], sent_any[2];
 	int since_ar[2];			/* packets to rx port r since last AR */
+	double credit[2];		/* acked bytes awaiting a signal from their own port */
 	simtime_t drift_start;
 	int drift_cnt;
 	struct pa_stats st;
@@ -394,11 +395,19 @@ static void pa_ack(struct ccc *c, const struct ack_info *a, simtime_t now)
 	for (int r = 0; r < 2; r++)
 		if (by[r] > 0)
 			port_alive(p, r, now);	/* this ACK covered data sent to r */
+	/* An ACK carries the mark and RTT of its triggering packet only. Bytes
+	 * it covers on the other port leave flight now, but their increase
+	 * credit waits for the next signal from that port (NSCC ties every
+	 * window change to a measured signal). */
 	for (int r = 0; r < 2; r++) {
-		if (r == tr)
-			nscc_on_ack(&p->sub[r], by[r], a->m, a->rtt, s);
-		else if (by[r] > 0)
-			nscc_on_ack(&p->sub[r], by[r], false, -1, s);
+		if (r == tr) {
+			p->sub[r].inflight += p->credit[r];	/* already removed */
+			nscc_on_ack(&p->sub[r], by[r] + p->credit[r], a->m, a->rtt, s);
+			p->credit[r] = 0;
+		} else if (by[r] > 0) {
+			p->sub[r].inflight -= by[r];
+			p->credit[r] += by[r];
+		}
 	}
 	if (tr < 0 || tr > 1)
 		return;
@@ -505,15 +514,21 @@ struct ccc *ccc_pa_new(enum scheme s, const struct ccc_env *env)
 		p->pool[r].sat_frac = env->cfg->sat_frac;
 	}
 	evpool_init(&p->unk, evs, (uint16_t)n, &rg);
-	/* sub-window max = one port's BDP (paper §4.4) */
-	nscc_params_default(&np, env->port_Bps, PS_TO_S(env->base_rtt), env->mtu, env->cfg->trim);
-	for (int r = 0; r < 2; r++)
-		nscc_init(&p->sub[r], &np, 0);
+	/* Increase constants (fi, eta, alpha) come from the CCC's aggregate BDP,
+	 * as for any NSCC CCC spraying over both ports; LIA's alpha assumes each
+	 * sub-flow's uncoupled increase equals a single flow's. Only the window
+	 * cap is one port's BDP (paper §4.4). */
 	nscc_params_default(&np, env->port_Bps * 2, PS_TO_S(env->base_rtt), env->mtu, env->cfg->trim);
 	nscc_init(&p->agg, &np, 0);
+	np.linkspeed = env->port_Bps;
+	np.bdp = env->port_Bps * PS_TO_S(env->base_rtt);
+	np.max_wnd = 1.5 * np.bdp;
+	for (int r = 0; r < 2; r++)
+		nscc_init(&p->sub[r], &np, 0);
 	return &p->c;
 }
 
 void pa_get_stats(struct ccc *c, struct pa_stats *st) { *st = ((struct pa *)c)->st; }
 double pa_sub_cwnd(struct ccc *c, int r) { return ((struct pa *)c)->sub[r].cwnd; }
 double pa_sub_inflight(struct ccc *c, int r) { return ((struct pa *)c)->sub[r].inflight; }
+const struct nscc *pa_sub(struct ccc *c, int r) { return &((struct pa *)c)->sub[r]; }

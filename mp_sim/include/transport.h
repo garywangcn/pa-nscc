@@ -36,6 +36,8 @@ int pdc_dst(const struct pdc *p);
 double pdc_ccc_inflight(const struct pdc *p);
 struct ccc *pdc_ccc(struct pdc *p);
 uint64_t pdc_rcvd_bytes(const struct pdc *p);	/* accepted at the receiver */
+/* Diagnostics: bytes the transport holds as in flight. */
+uint64_t pdc_true_inflight(const struct pdc *p);
 uint64_t pdc_acks_rx_port(const struct pdc *p, int port);
 int transport_npdcs(const struct transport *tr);
 struct pdc *transport_pdc(struct transport *tr, int i);

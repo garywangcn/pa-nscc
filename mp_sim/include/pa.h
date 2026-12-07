@@ -15,6 +15,7 @@ void pa_map_set(void *dst_state, uint16_t ev, int rx);
 void pa_get_stats(struct ccc *c, struct pa_stats *st);
 double pa_sub_cwnd(struct ccc *c, int r);
 double pa_sub_inflight(struct ccc *c, int r);
+const struct nscc *pa_sub(struct ccc *c, int r);
 /* LIA coupling factor k_i (paper §4.4). */
 double pa_lia_k(const double *w, const double *rtt, int n, int i);
 

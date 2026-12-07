@@ -82,6 +82,8 @@ static void b_free(struct ccc *c) { free(c); }
 
 static const struct ccc_ops base_ops = { b_gsp, b_send, b_ack, b_loss, b_port, b_inflight, b_free };
 
+const struct nscc *ccc_base_nscc(struct ccc *c) { return &((struct base *)c)->n; }
+
 struct ccc *ccc_base_new(enum scheme s, const struct ccc_env *env)
 {
 	struct base *b = calloc(1, sizeof(*b));

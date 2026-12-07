@@ -95,7 +95,7 @@ int cfg_defaults(struct sim_cfg *c)
 	c->ack_every = 4;
 	c->ev_space = 256;
 	c->rto_factor = 4.0;
-	c->reorder_rtts = 1.0;
+	c->reorder_rtts = 3.0;		/* trimming reports congestion loss; RACK only covers drops */
 	c->rto_min = 20 * PS_PER_US;
 	c->port_mark_frac = 0.5;
 	c->other_port_max = 0.25;

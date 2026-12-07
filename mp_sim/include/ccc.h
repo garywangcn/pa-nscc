@@ -80,6 +80,7 @@ bool ccc_port_aware(enum scheme s);
 
 /* Implemented in ccc_base.c and ccc_pa.c */
 struct ccc *ccc_base_new(enum scheme s, const struct ccc_env *env);
+const struct nscc *ccc_base_nscc(struct ccc *c);
 struct ccc *ccc_pa_new(enum scheme s, const struct ccc_env *env);
 void *pa_dst_state_new(int ev_space);
 void pa_dst_state_free(void *st);

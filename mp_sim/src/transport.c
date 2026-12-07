@@ -544,6 +544,15 @@ uint32_t pdc_id(const struct pdc *p) { return p->id; }
 enum scheme pdc_scheme(const struct pdc *p) { return p->scheme; }
 void *transport_dst_state(struct transport *tr, int src, int dst) { return tr->dst_state[src * tr->H + dst]; }
 uint64_t pdc_rcvd_bytes(const struct pdc *p) { return p->r_rcvd; }
+uint64_t pdc_true_inflight(const struct pdc *p)
+{
+	uint64_t b = 0;
+
+	for (uint32_t psn = p->s_cack; psn < p->next_new; psn++)
+		if (p->rec[psn].state == TX_INFLIGHT)
+			b += p->rec[psn].bytes;
+	return b;
+}
 uint64_t pdc_acks_rx_port(const struct pdc *p, int port) { return p->acks_rx[port]; }
 int transport_npdcs(const struct transport *tr) { return (int)tr->npdcs; }
 struct pdc *transport_pdc(struct transport *tr, int i) { return tr->pdcs[i]; }

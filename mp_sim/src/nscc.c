@@ -119,6 +119,7 @@ static void multiplicative_decrease(struct nscc *n, double now)
 		n->cwnd *= fmax(1 - n->p.gamma * (avg - n->p.target_qdelay) / avg, n->p.max_md_jump);
 		n->cwnd = fmax(n->cwnd, n->p.mtu);
 		n->last_dec_time = now;
+		n->n_md++;
 	}
 }
 
@@ -136,6 +137,7 @@ static bool quick_adapt(struct nscc *n, bool is_loss, bool m, double qdelay, dou
 			n->bytes_ignored = 0;
 			n->trigger_qa = false;
 			done = true;
+			n->n_qa++;
 		}
 		n->achieved_bytes = 0;
 		n->qa_endtime = now + n->base_rtt + n->p.target_qdelay;
@@ -152,6 +154,8 @@ void nscc_on_ack(struct nscc *n, double newly, bool m, double rtt, double now)
 	double delay;
 
 	n->inflight -= newly;
+	n->n_acks++;
+	n->n_marked += m;
 	n->bytes_ignored += newly;
 	n->received_bytes += newly;
 	n->achieved_bytes += newly;
@@ -159,6 +163,8 @@ void nscc_on_ack(struct nscc *n, double newly, bool m, double rtt, double now)
 		return;
 	update_base_rtt(n, rtt);
 	delay = fmax(rtt - n->base_rtt, 0);
+	n->n_rtt++;
+	n->sum_delay += delay;
 	update_delay(n, delay);
 	if (quick_adapt(n, false, m, delay, now))
 		return;
@@ -178,6 +184,7 @@ void nscc_on_nack(struct nscc *n, double bytes, bool trimmed, double rtt, double
 	bool adjust = false;
 
 	n->inflight -= bytes;
+	n->n_nack++;
 	if (rtt >= 0)
 		update_base_rtt(n, rtt);
 	if (trimmed) {
@@ -199,6 +206,7 @@ bool nscc_ack_request(const struct nscc *n, double ack_gen_trigger)
 
 void nscc_on_inferred_loss(struct nscc *n, double bytes)
 {
+	n->n_loss++;
 	n->cwnd = fmax(n->cwnd - bytes, n->p.mtu);
 	n->bytes_ignored += bytes;
 	n->inflight -= bytes;
