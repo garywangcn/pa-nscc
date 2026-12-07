@@ -10,3 +10,4 @@ build.out
 main.pdf
 arxiv-build/
 *.tar.gz
+__pycache__/

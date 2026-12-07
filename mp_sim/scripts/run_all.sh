@@ -15,7 +15,10 @@ job() {
 	local cfg=$1 schemes=$2 tag=$3; shift 3
 	for s in $schemes; do
 		for seed in $(seq 1 "$SEEDS"); do
-			echo "configs/$cfg.toml --scheme $s --seed $seed --out $OUT/$cfg/$s/$tag/$seed $*"
+			# resumable: skip runs that already finished
+			[ -f "$OUT/$cfg/$s/$tag/$seed/meta.csv" ] && continue
+			# no trailing blank: xargs -L would join it with the next line
+			echo "configs/$cfg.toml --scheme $s --seed $seed --out $OUT/$cfg/$s/$tag/$seed${*:+ $*}"
 		done
 	done >>"$LIST"
 }
