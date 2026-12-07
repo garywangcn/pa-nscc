@@ -1,0 +1,30 @@
+% Fig. 6: EV-to-receive-port mapping decided at the Spine.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  sw/.style={draw, rounded corners=1pt, minimum width=10mm, minimum height=4mm, fill=gray!10},
+  arr/.style={-{Stealth[length=1.4mm]}}
+]
+  \node[draw, fill=blue!6, align=center, minimum width=16mm] (ev) at (0,1.2) {EV space\\ $e \in \mathcal{E}$};
+  \node[sw] (tor) at (1.9,1.2) {sender ToR};
+  \node[sw] (s1) at (3.7,1.9) {Spine 1};
+  \node[sw] (s2) at (3.7,1.2) {Spine 2};
+  \node[sw] (s3) at (3.7,0.5) {Spine 3};
+  \node[sw] (rc) at (5.6,1.6) {ToR-C};
+  \node[sw] (rd) at (5.6,0.8) {ToR-D};
+  \node[draw, circle, inner sep=1pt] (r0) at (6.9,1.6) {rx 0};
+  \node[draw, circle, inner sep=1pt] (r1) at (6.9,0.8) {rx 1};
+  \draw[arr] (ev) -- (tor);
+  \foreach \s in {s1,s2,s3} { \draw[arr] (tor) -- (\s); \draw[arr] (\s) -- (rc); \draw[arr] (\s) -- (rd); }
+  \draw[arr] (rc) -- (r0); \draw[arr] (rd) -- (r1);
+  \node[font=\tiny] at (1.9,1.65) {hash$_1$($e$)};
+  \node[font=\tiny] at (4.65,2.15) {hash$_2$($e$)};
+  \node[font=\tiny, align=center] at (6.9,0.15) {$\rho(e)\in\{0,1\}$:\\ fixed, unknown to sender};
+\end{tikzpicture}
+\caption{The receive port of an EV, $\rho(e)$, is chosen by the second hash
+stage at the Spine, which picks one of the two ToRs advertising the
+receiver's /32. If the two stages are correlated, $\rho$ is skewed
+(polarization).}
+\label{fig:evhash}
+\end{figure}

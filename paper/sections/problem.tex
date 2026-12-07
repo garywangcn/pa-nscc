@@ -1,2 +1,159 @@
 \section{Problem Analysis}
 \label{sec:problem}
+
+We consider one PDC from a sender $S$ to a receiver $R$. Both hosts are
+dual-homed as in \S\ref{sec:bg-dualhomed}: each has ports 0 and 1 on two
+different ToRs and one IP address. The PDC sprays packets over an EV space
+$\mathcal{E}$ (typically $|\mathcal{E}|=256$). We ask what UE~1.1 specifies
+for each step of a packet's life, and where the specification is silent or
+its assumptions fail. Table~\ref{tab:gaps} summarizes the result.
+
+\input{tables/tab1-gaps}
+
+\subsection{(a) Assigning Transmit Ports}
+\label{sec:prob-a}
+
+At the sender, UE~1.1 lets the CCC choose the port of every packet through
+\texttt{GetSendParams(free\_port\_list)}, under one rule: a chosen EV must
+always leave through the same port, so that the EV echoed in an
+acknowledgement refers to one path (\uespec{3.6.16.6}). Any fixed partition
+of $\mathcal{E}$ over the ports, such as $\mathit{port}(e)=e \bmod 2$,
+satisfies the rule, and the scheduler's free-port list keeps both ports
+busy. The sender side therefore looks easy.
+
+The difficulty is that the rule can be broken \emph{below} the CCC. On a
+host that bonds its two ports, the NIC or the bond driver may move traffic
+from one physical port to the other on its own, as RoCE LAG does through its
+logical-to-physical map (\S\ref{sec:bg-rocelag}). Figure~\ref{fig:remap}
+shows the consequence. The CCC binds EV $e$ to port~0 and records path
+state for $e$; after a remap, packets with EV $e$ leave through port~1 and
+take a different first hop, so the ECN marks and delays that come back
+for $e$ describe a path the CCC never chose. Nothing in UE~1.1 tells the
+CCC that its port mapping changed, and nothing tells it which port a
+packet actually used.
+
+\input{figs/fig5-remap-seq}
+
+\subsection{(b) Uneven Receive Ports}
+\label{sec:prob-b}
+
+At the receiver, the port is not chosen by either endpoint. Both ToRs of $R$
+advertise $R$'s /32 route, so each Spine holds two next hops for $R$ and
+picks one with its ECMP hash over the packet headers, which include the EV
+(Figure~\ref{fig:evhash}). For one PDC, the mapping
+$\rho:\mathcal{E}\to\{0,1\}$ from EV to receive port is therefore fixed as
+long as routing does not change, but unknown to the sender: UET
+acknowledgements carry the EV and the ECN mark of the packet that triggered
+them, not its ingress port. UE~1.1 acknowledges this case only to say that
+``the incoming port is determined by the switches hashing the EV''
+(\uespec{3.6.16.6}).
+
+Three effects make the load on $R$'s two ports uneven.
+
+\emph{Short-window variance.} Even if $\rho$ splits $\mathcal{E}$ evenly
+and the sender cycles through $\mathcal{E}$, the packets that reach $R$ in a
+short window are not split evenly. Consider a window holding $N$ packets
+whose EVs map to either port with probability $\frac12$ independently.
+The number arriving on port~0 is $\mathrm{Binomial}(N,\frac12)$, with
+standard deviation $\sqrt{N}/2$, so the relative imbalance between the two
+ports is on the order of $1/\sqrt{N}$. At 200\,Gb/s and 4\,KB packets a
+port carries about six packets per microsecond, so windows of a few
+microseconds, which are what a shallow switch buffer integrates over, hold
+tens of packets and see imbalances of 10--20\%.
+\pending{Fig.~\ref{fig:imbalanceN}: measured imbalance vs.\ $N$ against the
+$1/\sqrt{N}$ model}.
+
+\emph{Hash polarization.} The EV that selects a Spine at the sender's ToR
+also selects the receiver's ToR at the Spine. If the two hash stages use
+correlated functions or bits, the EVs that reach a given Spine are not a
+uniform sample, and their split at that Spine can be strongly skewed. HPN
+reports that the low entropy of LLM traffic makes ECMP prone to polarization
+and avoids it in its aggregation layer by design~\cite{qian2024hpn}. A
+sprayed PDC does not have low entropy, but it relies on the two stages being
+independent, which the sender cannot check.
+
+\emph{Micro-incast across senders.} Each sender can at best balance its own
+traffic. The sum of several senders' traffic at $R$ can still concentrate on
+one port for short periods, so one port's ToR queue builds while the other
+port is idle. Only the receiver sees this sum.
+
+\input{figs/fig6a-ev-hash}
+\pendingfig{Receive-port imbalance of one PDC versus the number of packets
+$N$ in the observation window: simulation against the $1/\sqrt{N}$
+binomial model.}{fig:imbalanceN}
+
+\subsection{(c) Adjusting EVs after Failures}
+\label{sec:prob-c}
+
+Figure~\ref{fig:timeline} traces a failure of the link between $R$'s port~1
+and its ToR. Until the ToR detects the failure (through LACP or loss of the
+ARP entry), withdraws the /32 route, and BGP converges at the Spines, every
+packet whose EV hashes to port~1 is dropped. That is about half of the PDC's
+packets, and the window lasts from the detection time through BGP
+convergence. We treat this window as a parameter rather than a constant,
+because it depends on timers that differ between deployments.
+
+UE~1.1 lets a CCC stop using EVs that keep timing out, so that it can route
+around failures before the routing protocol does (\uespec{3.6.16.5}). This
+mechanism works one EV at a time: the CCC learns about each failed EV only
+after that EV's own packets time out or are inferred lost. Here the failure
+has a structure the CCC cannot see, since every EV with $\rho(e)=1$ fails
+together, and could be handled in one step if the CCC knew $\rho$. The
+specification also warns against removing too many EVs at once, a guard that
+slows recovery exactly when half of the space fails.
+
+Two further cases make this worse. In a \emph{one-sided} failure, the ToR
+has detected the failure but the host has not, or the reverse, so traffic
+in one direction is dropped while the other direction works. ACKs may then
+still arrive for some EVs and not for others. A \emph{remap} after recovery
+(\S\ref{sec:prob-a}) silently changes $\rho$ or the transmit mapping again.
+
+\input{figs/fig7-failure-timeline}
+
+\subsection{(d) Adapting NSCC}
+\label{sec:prob-d}
+
+NSCC keeps one window for all paths of a CCC (\uespec{3.6.13}). This is a
+deliberate choice: on a single-port host, the paths of a PDC share the last
+hop, and per-path congestion is left to load balancing. On a dual-homed
+receiver the paths no longer share the last hop. The PDC's capacity is the
+sum of two ports' available capacity, and the two can differ widely.
+
+Figure~\ref{fig:nsccflow} follows NSCC's per-ACK decision when receive
+port~1 is congested and port~0 is not. ACKs for EVs with $\rho(e)=1$ carry
+ECN marks and high delay and trigger multiplicative decrease; ACKs for
+$\rho(e)=0$ carry neither and trigger proportional increase. Both act on the
+same window. With the PDC's EVs split evenly over the receive ports, the
+window settles where port~1's queue is controlled, so the PDC sends about
+twice port~1's available rate and leaves port~0 underused. If port~1's
+available capacity is $c_1<c_0$, the PDC gets close to $2c_1$ instead of
+$c_0+c_1$. A loss or a burst of high delay on port~1 triggers
+\texttt{quick\_adapt}, which sets the whole window from the goodput of the
+last RTT and also cuts the traffic to port~0.
+
+Load balancing does not repair this, for two reasons in UE~1.1. First,
+when a NACK reports a trim at the last hop, the CCC passes the EV to load
+balancing as unmarked, because ``last hop trim, or other cause---no need to
+load balance'' (\uespec{3.6.12}). On a dual-homed receiver the last hop is
+the one thing that \emph{can} be avoided by picking EVs that map to the
+other port. Second, path-aware spraying stops skipping marked EVs once the
+fraction of marked paths reaches a saturation threshold, 50\% by default
+(\uespec{3.6.16.4}). One congested port out of two marks about half of the
+EVs, which is right at that threshold, so the default rule is likely to turn
+load balancing off in exactly the case where it would help. We test this
+hypothesis in \S\ref{sec:eval}.
+
+\input{figs/fig8-nscc-flow}
+
+\subsection{Motivation Results}
+\label{sec:prob-motiv}
+
+We quantify these effects with the baseline NSCC and REPS in our simulator
+(\S\ref{sec:impl}). \pending{Fig.~\ref{fig:motiv}: (i) receive-port
+utilization of a PDC over time; (ii) throughput of a PDC when one receive
+port carries competing traffic, compared with $c_0+c_1$; (iii) throughput
+recovery after a receive-port link failure}.
+
+\pendingfig{Baseline NSCC with REPS on dual-homed hosts: (i) receive-port
+utilization, (ii) throughput gap with one congested receive port, (iii)
+recovery after a receive-port failure.}{fig:motiv}

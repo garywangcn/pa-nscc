@@ -1,0 +1,32 @@
+% Table 1: challenges versus what UE 1.1 provides.
+\begin{table*}[t]
+\centering
+\small
+\caption{Challenges for one PDC between dual-homed, single-IP hosts, and
+what UE~1.1 provides for each.}
+\label{tab:gaps}
+\begin{tabular}{p{3.2cm}p{2.3cm}p{5.3cm}p{5.3cm}}
+\toprule
+Challenge & UE~1.1 & Existing mechanism & Gap \\
+\midrule
+(a) Transmit-port assignment & \S3.6.12, \S3.6.16.6 &
+  \texttt{GetSendParams(free\_port\_list)}; each EV MUST map to one port &
+  Host- or NIC-level remapping (e.g., LAG failover) breaks the EV-to-port
+  binding without telling the CCC \\
+(b) Receive-port balance & \S3.6.16.6 &
+  None: the receive port is ``determined by the switches hashing the EV'' &
+  Sender cannot see the EV-to-receive-port map; ACKs do not carry the
+  ingress port; variance, polarization and cross-sender micro-incast \\
+(c) EV adjustment after failure & \S3.6.16.5 &
+  Stop reusing EVs that time out, one EV at a time &
+  Correlated failure of all EVs on one receive port is learned EV by EV;
+  one-sided failures and remaps are not distinguished \\
+(d) NSCC adaptation & \S3.6.12, \S3.6.13, \S3.6.16.4 &
+  One \texttt{cwnd} per CCC; last-hop trims not used for load balancing;
+  50\% saturation threshold &
+  One congested receive port throttles the whole PDC; last-hop congestion
+  \emph{can} be avoided; saturation rule disables balancing at one port in
+  two \\
+\bottomrule
+\end{tabular}
+\end{table*}
