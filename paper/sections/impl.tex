@@ -1,8 +1,6 @@
 \section{Implementation}
 \label{sec:impl}
 
-\pending{The simulator is being implemented; this section describes its
-design and will be updated to match the released code.}
 We built \texttt{mp\_sim}, a packet-level discrete-event simulator written in
 C, to evaluate \panscc{} and the baselines under identical conditions.
 
@@ -38,9 +36,18 @@ calls the CCC's \texttt{GetSendParams} with the ports that are free. The
 transport implements the parts of the reliable unordered delivery service
 that congestion control depends on: per-PDC PSNs, ACKs every
 \texttt{ack\_every} packets or on request carrying a cumulative PSN, a 64-bit
-SACK bitmap, the EV and M flag of the triggering packet, \texttt{rcvd\_bytes},
-the service time and, for \panscc, the ingress port; retransmission on NACK,
-SACK-inferred loss and timeout. To model RoCE-LAG-like hosts in the
+SACK bitmap whose base is placed near the triggering PSN (UE~1.1 encodes it as
+an offset from the cumulative PSN, \uespec{3.5.11.4.6}), the EV and M flag of
+the triggering packet, \texttt{rcvd\_bytes}, the service time and, for
+\panscc, the ingress port; retransmission on NACK, timeout and SACK-inferred
+loss. Loss inference is time-based: a packet is lost once a packet sent more
+than three base RTTs after it has been acknowledged. With a one-RTT window,
+reordering under heavy load produced spurious losses, and because NSCC
+clocks \texttt{inflight} from \texttt{rcvd\_bytes}, each spurious loss
+removed a packet from \texttt{inflight} for good, so the baselines sent up
+to 75\% more than their window; with trimming enabled, real congestion
+losses are reported by NACKs anyway. Every scheme implements
+\texttt{NSCC.AckRequest()}. To model RoCE-LAG-like hosts in the
 baselines, a host that detects one of its ports down sends the packets of
 that port's EVs through the other port without informing the CCC.
 
@@ -63,8 +70,15 @@ detours the host's packets back through a Spine to the host's other ToR or
 drops them; the choice is a parameter. We sweep these
 parameters instead of fixing them to measured values.
 
-\emph{Validation.} Before producing results we check event ordering and
-hashing determinism with unit tests, verify that $N$ NSCC senders sharing
-one bottleneck converge to fair shares with queueing delay near the target,
-compare this against the reference library, and check that repeated runs
-with the same seed produce identical output.
+\emph{Validation.} 57 unit and scenario tests cover event ordering, hashing,
+routing, queues, each NSCC function against hand-computed values from the
+specification, the transport, and each \panscc{} mechanism. Repeated runs
+with the same seed produce byte-identical output. Eight NSCC-REPS senders
+into one dual-homed receiver reach 99.7\% utilization, a Jain index of 0.984
+over 4\,ms, and a mean queueing delay of 0.95 times the target. NSCC is not
+instantaneously fair: over 0.5\,ms windows the index varies between 0.85
+and 0.98. The reference library, run on the same scenario under a
+simulated clock, reaches a similar utilization (96.5\%) but a Jain index of
+only 0.53, consistent with its earlier algorithm and microsecond RTT
+resolution. The simulator, configurations and plotting scripts are in the
+UET reference provider repository.

@@ -50,18 +50,18 @@ them, not its ingress port. UE~1.1 acknowledges this case only to say that
 
 Three effects make the load on $R$'s two ports uneven.
 
-\emph{Short-window variance.} Even if $\rho$ splits $\mathcal{E}$ evenly
-and the sender cycles through $\mathcal{E}$, the packets that reach $R$ in a
-short window are not split evenly. Consider a window holding $N$ packets
-whose EVs map to either port with probability $\frac12$ independently.
-The number arriving on port~0 is $\mathrm{Binomial}(N,\frac12)$, with
-standard deviation $\sqrt{N}/2$, so the relative imbalance between the two
-ports is on the order of $1/\sqrt{N}$. At 200\,Gb/s and 4\,KB packets a
-port carries about six packets per microsecond, so windows of a few
-microseconds, which are what a shallow switch buffer integrates over, hold
-tens of packets and see imbalances of 10--20\%.
-\pending{Fig.~\ref{fig:imbalanceN}: measured imbalance vs.\ $N$ against the
-$1/\sqrt{N}$ model}.
+\emph{Short-window variance.} If the EVs of a window of $N$ packets mapped
+to either port independently with probability $\frac12$, the count on
+port~0 would be $\mathrm{Binomial}(N,\frac12)$ and the mean relative
+imbalance $\sqrt{2/(\pi N)}$, about 20\% at $N=16$. UE~1.1, however,
+recommends walking the EV space in a pseudo-random order that uses every
+EV once per cycle (\uespec{3.6.16.3}), which makes consecutive packets
+negatively correlated. Figure~\ref{fig:imbalanceN} shows that for a single
+PDC this matters: at $N=16$ the measured imbalance is 3.2\% with oblivious
+spraying and 0.7\% with REPS, far below the binomial model. Short-window
+variance of one PDC is therefore a minor effect; the imbalances that matter
+come from the next two sources and from other traffic on the receiver's
+ports (\S\ref{sec:prob-motiv}).
 
 \emph{Hash polarization.} The EV that selects a Spine at the sender's ToR
 also selects the receiver's ToR at the Spine. If the two hash stages use
@@ -80,9 +80,10 @@ one port for short periods, so one port's ToR queue builds while the other
 port is idle. Only the receiver sees this sum.
 
 \input{figs/fig6a-ev-hash}
-\pendingfig{Receive-port imbalance of one PDC versus the number of packets
-$N$ in the observation window: simulation against the $1/\sqrt{N}$
-binomial model.}{fig:imbalanceN}
+\datafig{imbalanceN}{Receive-port imbalance $|n_0-n_1|/(n_0+n_1)$ of one
+PDC over windows of $N$ packets, against the independent (binomial) model.
+Full-cycle EV order keeps the measured imbalance far below the
+model.}{fig:imbalanceN}
 
 \subsection{(c) Adjusting EVs after Failures}
 \label{sec:prob-c}
@@ -129,12 +130,14 @@ port~1 is congested and port~0 is not. ACKs for EVs with $\rho(e)=1$ carry
 ECN marks and high delay and trigger multiplicative decrease; ACKs for
 $\rho(e)=0$ carry neither and trigger proportional increase. Both act on the
 same window. Under oblivious spraying the PDC sends equal traffic to both
-receive ports whatever its window is, so the rate to each port is bounded by
-port~1's available capacity $c_1<c_0$, and the PDC gets at most $2c_1$
-instead of $c_0+c_1$; the shared window only decides how close to that
-bound it gets. Path-aware spraying such as REPS can move traffic toward
-port~0 by recycling its unmarked EVs, but only until the saturation rule
-discussed below stops it from skipping marked EVs. A loss or a burst of high delay on port~1 triggers
+receive ports, so if it kept to its fair share $c_1<c_0$ of port~1 it could
+get at most $2c_1$ instead of $c_0+c_1$. Our simulations show the opposite
+failure (\S\ref{sec:prob-motiv}): the window settles where the
+\emph{average} signal is acceptable, so the sprayed PDC keeps pushing about
+half its traffic into port~1 and takes that port from a single-path flow
+sharing it. NSCC cannot tell that only one port is congested, and it
+ignores marks that come without high delay, which it leaves to load
+balancing. A loss or a burst of high delay on port~1 triggers
 \texttt{quick\_adapt}, which sets the whole window from the goodput of the
 last RTT and also cuts the traffic to port~0.
 
@@ -146,21 +149,31 @@ the one thing that \emph{can} be avoided by picking EVs that map to the
 other port. Second, path-aware spraying stops skipping marked EVs once the
 fraction of marked paths reaches a saturation threshold, 50\% by default
 (\uespec{3.6.16.4}). One congested port out of two marks about half of the
-EVs, which is right at that threshold, so the default rule is likely to turn
-load balancing off in exactly the case where it would help. We test this
-hypothesis in \S\ref{sec:eval}.
+EVs, which is right at that threshold, so the default rule could turn load
+balancing off in exactly the case where it would help. In our scenarios
+this hypothesis does not hold: disabling the rule leaves NSCC-REPS
+unchanged (\S\ref{sec:prob-motiv}), because REPS's recycling of unmarked
+EVs dominates its choices before the threshold matters.
 
 \input{figs/fig8-nscc-flow}
 
 \subsection{Motivation Results}
 \label{sec:prob-motiv}
 
-We quantify these effects with the baseline NSCC and REPS in our simulator
-(\S\ref{sec:impl}). \pending{Fig.~\ref{fig:motiv}: (i) receive-port
-utilization of a PDC over time; (ii) throughput of a PDC when one receive
-port carries competing traffic, compared with $c_0+c_1$; (iii) throughput
-recovery after a receive-port link failure}.
+We quantify the congested-port case in our simulator (\S\ref{sec:impl}).
+A long PDC sends to a receiver whose port~1 also carries a single-path flow
+from a host under the same ToR pair, pinned to that port as RoCE LAG would
+pin a queue pair. With fair sharing, port~1 gives each flow 100\,Gb/s and
+the PDC should reach $c_0+c_1=300$\,Gb/s. Figure~\ref{fig:motiv} shows that
+NSCC with oblivious spraying or REPS instead reaches 363--372\,Gb/s by
+leaving the single-path flow only 20--36\,Gb/s, and PA-MAP, which balances
+the PDC's packets exactly but keeps one window, leaves it 5\,Gb/s. Disabling
+the 50\% saturation rule does not change NSCC-REPS (363\,Gb/s either way).
+A sprayed PDC on a dual-homed receiver is thus not throttled by the busier
+port, as one might expect, but starves whatever else uses that port.
+\panscc{} reaches 297\,Gb/s and leaves the competitor 102\,Gb/s, close to
+the fair allocation.
 
-\pendingfig{Baseline NSCC with REPS on dual-homed hosts: (i) receive-port
-utilization, (ii) throughput gap with one congested receive port, (iii)
-recovery after a receive-port failure.}{fig:motiv}
+\datafig{motiv}{One long PDC to a receiver whose port~1 is shared with a
+single-path flow. Dashed: fair PDC share $c_0+c_1$; dotted: fair share of
+the competitor. Spraying with one window starves the competitor.}{fig:motiv}

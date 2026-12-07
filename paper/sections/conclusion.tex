@@ -4,9 +4,13 @@
 Dual-homed, single-IP hosts are a common way to survive access-layer
 failures. UET supports them as a single-plane, one-address multi-port
 configuration, but specifies little beyond a transmit-side rule. We showed that the missing piece is the receive port: it is
-chosen by Spine hashing, invisible to the sender, and behind uneven load,
-slow failure recovery, and a single NSCC window that is throttled by the
-busier port. \panscc{} returns the receive port in acknowledgements, learns
-an EV-to-port map per destination, and runs a coupled NSCC sub-window per
-receive port. \pending{summary of the evaluation results}. We hope the three
-specification changes we propose help multi-port hosts work well with UET.
+chosen by Spine hashing, invisible to the sender, and behind slow failure
+recovery and a single NSCC window that cannot see which port is congested.
+\panscc{} returns the receive port in acknowledgements, learns an EV-to-port
+map per destination, and runs a coupled NSCC sub-window per receive port. In
+simulation it turns receive-port failures, including undetected one-sided
+faults, into events handled in microseconds rather than routing-convergence
+times, and shares a congested port fairly with other traffic; its cost is a
+higher tail completion time for short bursts into a shared port, which we
+leave for future work. We hope the specification changes we propose help
+multi-port hosts work well with UET.

@@ -16,6 +16,15 @@
     \label{#2}
   \end{figure}}
 
+% Data figure produced by paper/plots/make_figs.py from mp_sim results.
+\newcommand{\datafig}[3]{%
+  \begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{figs/data/#1.pdf}
+    \caption{#2}
+    \label{#3}
+  \end{figure}}
+
 % Spec references: always "UE 1.1 §x.y"; check.sh verifies x.y against the spec.
 \newcommand{\uespec}[1]{UE~1.1~\S#1}
 \newcommand{\panscc}{PA-NSCC}

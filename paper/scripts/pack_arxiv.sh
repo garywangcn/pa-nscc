@@ -22,6 +22,7 @@ rm -rf "$B" && mkdir -p "$B/figs"
 cp main.tex macros.tex main.bbl "$B/"
 cp -R sections tables "$B/"
 cp figs/*.tex "$B/figs/"
+mkdir -p "$B/figs/data" && cp figs/data/*.pdf "$B/figs/data/"
 
 # 3. Rebuild there exactly as arXiv would: pdflatex, no shell-escape, no bibtex.
 ( cd "$B" && $TEX -no-shell-escape main.tex >/dev/null && $TEX -no-shell-escape main.tex >/dev/null ) || {

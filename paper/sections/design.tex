@@ -70,6 +70,15 @@ still differ by the paths' delay variation. While a port is avoided after
 receive-port congestion (\S\ref{sec:design-attr}), the other port is
 preferred until the avoidance expires.
 
+\emph{Per-port acknowledgement requests.} UET receivers coalesce
+acknowledgements, and an ACK reports the EV, mark and RTT of its triggering
+packet only. With strict alternation and an ACK every four packets, every
+trigger would fall on the same receive port and the other sub-window would
+never receive a signal. \panscc{} therefore sets the \texttt{ack\_req}
+output of \texttt{GetSendParams} (\uespec{3.6.12}) on every fourth packet
+sent toward each receive port, and also whenever the sub-window's
+\texttt{NSCC.AckRequest()} asks for one (\uespec{3.6.13.5}).
+
 \begin{lstlisting}[caption={\texttt{GetSendParams} in \panscc.},label={lst:gsp},float=t]
 GetSendParams(free_ports):
   R = {r : sub[r].alive and
@@ -94,17 +103,25 @@ GetSendParams(free_ports):
 The CCC holds one NSCC instance per receive port. Each sub-window $i$ runs
 the UE~1.1 NSCC state machine (\uespec{3.6.13}) with its own
 \texttt{cwnd}, \texttt{inflight}, base RTT, average delay and quick-adapt
-state. Its maximum window is the bandwidth-delay product of one port, which
-matches the specification's note that the per-plane BDP of a multi-port NIC
-is that of a single port (\uespec{3.6.17}). The aggregate window
-$W=\sum_i w_i$ bounds packets sent on unknown EVs.
+state. Its maximum window is the bandwidth-delay product of one port, our
+choice by analogy with the per-plane BDP that UE~1.1 uses for switch
+thresholds (\uespec{3.6.17}). Its increase constants (\texttt{fi},
+\texttt{eta}, \texttt{alpha}), however, are those of an NSCC CCC spraying
+over both ports, so that before coupling each sub-window increases like a
+whole CCC; scaling them by one port's BDP as well would halve the increase
+twice once coupling is applied. The aggregate window $W=\sum_i w_i$ bounds
+packets sent on unknown EVs.
 
 \emph{Accounting.} NSCC drives its ACK clock from the receiver's cumulative
 \texttt{rcvd\_bytes}, which is per PDC and cannot be split by port. The
 sender does the split itself: when SACK, a NACK, or loss inference resolves a
 PSN, the sender looks up the EV it used for that PSN, maps it through
 $\hat\rho$, and charges the corresponding sub-window. The cumulative
-\texttt{rcvd\_bytes} is kept as a consistency check.
+\texttt{rcvd\_bytes} is kept as a consistency check. Bytes that an ACK
+covers on the port that did not trigger it leave that sub-window's
+\texttt{inflight} at once, but their increase credit is held until the next
+ACK triggered on that port, so that every window change is still tied to a
+signal measured on its own port.
 
 \emph{Coupling.} If each sub-window increased its window like an independent
 NSCC flow, a PDC whose two sub-windows share a bottleneck in the fabric core
@@ -122,8 +139,8 @@ RFC~6356 proves its fairness bound for a loss-based window; NSCC's decrease
 is driven by delay, so for \panscc{} the bound is a design goal, which we
 check in \S\ref{sec:eval-fair}, not a guarantee. Decreases are not coupled: multiplicative decrease and
 quick adapt act only on the sub-window whose signal triggered them. A
-simpler uniform scaling $k_i=1/K$ for $K$ sub-windows is evaluated as an
-ablation.
+simpler uniform scaling $k_i=1/K$ for $K$ sub-windows is the alternative;
+our fairness experiments (\S\ref{sec:eval-fair}) favor it.
 
 \subsection{Attributing Congestion Signals}
 \label{sec:design-attr}
@@ -181,9 +198,13 @@ applies.
 
 \emph{Receive-port failure.} If all EVs of one receive port go
 unacknowledged for \texttt{port\_dead\_rtts} RTTs while the other port's EVs
-are acknowledged, the CCC declares the port dead. It moves the port's EVs to
-unknown, stops scheduling the port, and sends one probe packet on one of its
-EVs every \texttt{probe\_interval}. A probe that is acknowledged, or
+are acknowledged, the CCC declares the port dead. It stops scheduling the
+port but keeps its map entries, so it does not keep sending into a black hole
+while it relearns, and sends one probe packet on one of the port's EVs every
+\texttt{probe\_interval}. Probes carry new data, never the retransmission
+that is holding back the cumulative acknowledgement, so a lost probe cannot
+stall the PDC; when no new data remains, no probes are sent. A probe that is
+acknowledged, or
 acknowledgements that report the port again after BGP restores the route,
 bring the port back. This handles the window of \S\ref{sec:prob-c} in one
 step instead of one EV at a time, and also covers one-sided failures,

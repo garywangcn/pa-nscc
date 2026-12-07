@@ -11,12 +11,18 @@ in the Spine layer chooses the receive port, out of the sender's sight. We
 show that this causes four problems for a UET packet delivery context:
 transmit-port bindings that the host can silently break, uneven load on the
 receiver's two ports, slow recovery from port failures, and a single
-congestion window that is throttled by the busier receive port. We propose
+congestion window that cannot see which receive port is congested. We propose
 \panscc, a port-aware extension of UET's network-signal-based congestion
 control that needs one wire change: acknowledgements carry the ingress
 port. The sender learns an entropy-to-receive-port map per destination,
 runs one coupled congestion window per receive port, attributes every
 congestion signal to a port, and detects port failures as single events. In
-packet-level simulation of a Leaf-Spine fabric,
-\pending{headline results}.
+packet-level simulation of a Leaf-Spine fabric, \panscc{} recovers from a
+receive-port failure within 5\,$\mu$s regardless of BGP convergence, where
+NSCC with REPS needs 112--561\,$\mu$s, and keeps 219\,Gb/s under an
+undetected one-sided fault, against 67\,Gb/s. It shares a congested
+receive port fairly with single-path traffic, which one-window spraying
+starves, and matches NSCC in steady state. It does not help under hash
+polarization, and it raises the p99 completion time of short bursts into a
+shared port by up to 36\%.
 \end{abstract}

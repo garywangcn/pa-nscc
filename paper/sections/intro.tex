@@ -40,8 +40,9 @@ in the Spine layer, which picks one of the two ToRs that advertise the
 receiver's host route. The sender cannot see this choice, nothing in a UET
 acknowledgement reports it, and the network congestion control (NSCC)
 keeps a single congestion window for all paths of a PDC. When one of the
-receiver's two ports is congested, the whole PDC slows down, even though the
-other port is idle.
+receiver's two ports is congested, the window cannot tell which port caused
+it, and the PDC either slows down on both ports or, as our simulations show,
+keeps pushing into the congested port and starves other traffic there.
 
 We study one PDC between dual-homed, single-IP hosts and make three
 contributions.
@@ -68,7 +69,14 @@ port failures and remapping from changes in the map.
 deterministic packet-level simulator, \texttt{mp\_sim}, with a two-tier
 Leaf-Spine fabric and dual-homed hosts, and implement NSCC directly from the
 UE~1.1 pseudocode so that baselines and \panscc{} share one code base.
-\pending{headline result: throughput, tail FCT and recovery gains versus
-NSCC with REPS}.
+\panscc{} recovers from a receive-port failure within 5\,$\mu$s instead of
+waiting 112--561\,$\mu$s for BGP, sustains 219 instead of 67\,Gb/s under an
+undetected one-sided fault, and leaves a single-path flow on a shared
+receive port its fair share instead of starving it. It matches NSCC in
+steady state, does not help under hash polarization, and raises the p99
+completion time of short bursts into a shared port by up to 36\%. Building
+the simulator also exposed two practical requirements for multi-port
+operation: per-port acknowledgement requests, and coupled increases that
+treat each sub-window as a whole CCC (\S\ref{sec:design-subwin}).
 
 \input{figs/fig1-overview}
