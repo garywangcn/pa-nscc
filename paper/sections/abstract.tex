@@ -1,2 +1,20 @@
 \begin{abstract}
+Many data centers attach servers to two top-of-rack switches through two
+NIC ports that share one IP address, so that hosts survive link and switch
+failures. Ultra Ethernet Transport (UET) sprays the packets of each
+connection over many paths, but its specification fully covers only hosts
+whose ports sit on separate network planes. On a dual-homed, single-IP
+host, the sender chooses the transmit port of each packet while an ECMP hash
+in the Spine layer chooses the receive port, out of the sender's sight. We
+show that this causes four problems for a UET packet delivery context:
+transmit-port bindings that the host can silently break, uneven load on the
+receiver's two ports, slow recovery from port failures, and a single
+congestion window that is throttled by the busier receive port. We propose
+\panscc, a port-aware extension of UET's network-signal-based congestion
+control that needs one wire change: acknowledgements carry the ingress
+port. The sender learns an entropy-to-receive-port map per destination,
+runs one coupled congestion window per receive port, attributes every
+congestion signal to a port, and detects port failures as single events. In
+packet-level simulation of a Leaf-Spine fabric,
+\pending{headline results}.
 \end{abstract}

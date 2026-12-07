@@ -1,2 +1,32 @@
 \section{Related Work}
 \label{sec:related}
+
+\emph{Dual-ToR access and failure tolerance.} HPN describes non-stacked
+dual-ToR access in production and motivates it by the failures of stacked
+designs~\cite{qian2024hpn}. SHIFT tolerates RDMA network failures by moving
+traffic to backup NICs within a host, and notes that dual-port NICs and
+dual-ToR designs can tolerate access-layer failures at the cost of extra
+hardware and configuration~\cite{shift}. Meta describes routing and
+congestion control choices for its RoCE training fabric~\cite{meta-roce}.
+BGP is the routing protocol of choice in large data centers~\cite{rfc7938}.
+These works use single-path transports; we study a spraying transport on
+dual-homed hosts.
+
+\emph{Packet spraying and load balancing.} SMaRTT-REPS and REPS form the
+basis of UET's congestion control and path-aware spraying~\cite{smartt,reps}.
+MRC sprays RDMA packets across a multi-plane fabric~\cite{mrc}, and
+Multi-Plane HyperX requires NICs to spray across ports in a multi-plane
+network~\cite{multiplane-hyperx}. Ethereal argues that careful flow
+placement with single-path transport can approach the performance of
+spraying in training workloads~\cite{ethereal}. All of these assume that the
+transmit port determines the receive port or that each host has one port.
+
+\emph{Multipath congestion control.} MPTCP's coupled congestion control
+links the windows of subflows so that a multipath flow is not more
+aggressive than a single-path one at a shared bottleneck~\cite{rfc6356}; we
+adapt its linked increase to NSCC sub-windows.
+
+\emph{Ultra Ethernet.} The design principles of UET are described by
+Hoefler et al.~\cite{uet-design-arxiv} and the protocol by the UE
+specification~\cite{uespec11}; Wang gives a programming-oriented account of
+the UET architecture~\cite{wang2026uet}.

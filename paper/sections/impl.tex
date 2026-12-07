@@ -1,2 +1,65 @@
 \section{Implementation}
 \label{sec:impl}
+
+We built \texttt{mp\_sim}, a packet-level discrete-event simulator written in
+C, to evaluate \panscc{} and the baselines under identical conditions.
+
+\emph{Engine.} Events are kept in a binary heap and time is an integer
+number of picoseconds, so serialization and propagation delays at 200\,Gb/s
+are exact. Each component draws from its own xoshiro256** stream seeded
+from the run configuration, so a configuration and a seed determine the
+output byte for byte. Configurations are TOML files; each run writes time
+series and per-flow summaries as CSV.
+
+\emph{Topology and routing.} The default fabric is a two-tier Leaf-Spine
+with 8 dual-ToR pairs (16 ToRs), 8 Spines and 16 hosts per pair (128
+hosts), at 1:1 oversubscription. Each host has two 200\,Gb/s ports on the
+two ToRs of its pair and one IP address; we also run 2$\times$50\,Gb/s
+hosts. ToRs spread traffic over their uplinks with an ECMP hash of the
+five-tuple, which includes the EV in the UDP source port. Every ToR
+advertises a /32 route for each of its hosts, so a Spine holds two next
+hops per host and selects one with a second hash. Each hash stage has its
+own seed; a \emph{polarized} mode makes the stages share a seed and hash
+bits. Traffic between hosts of the same pair is forwarded by the ToR when the
+destination's port on that ToR is up and through the Spines otherwise, as
+with layer-3 forwarding and ARP proxy.
+
+\emph{Switches.} Ports are output-queued with a per-port buffer limit. ECN
+uses probabilistic marking between 0.2 and 0.8 Plane\_BDP, or a deterministic
+threshold of 0.5 Plane\_BDP, applied at dequeue; with trimming enabled,
+packets are trimmed above one Plane\_BDP into a high-priority queue, and
+without trimming they are dropped at 2--5 Plane\_BDP, all following the
+recommended defaults of \uespec{3.6.17}.
+
+\emph{Hosts and transport.} Each port transmits at line rate; the scheduler
+calls the CCC's \texttt{GetSendParams} with the ports that are free. The
+transport implements the parts of the reliable unordered delivery service
+that congestion control depends on: per-PDC PSNs, ACKs every
+\texttt{ack\_every} packets or on request carrying a cumulative PSN, a 64-bit
+SACK bitmap, the EV and M flag of the triggering packet, \texttt{rcvd\_bytes},
+the service time and, for \panscc, the ingress port; retransmission on NACK,
+SACK-inferred loss and timeout. To model RoCE-LAG-like hosts in the
+baselines, a host that detects one of its ports down sends the packets of
+that port's EVs through the other port without informing the CCC.
+
+\emph{NSCC.} We implement NSCC from the UE~1.1 pseudocode
+(\uespec{3.6.13}) with the default parameters of the specification scaled to
+the link speed and base RTT. The same module serves every scheme; \panscc{}
+instantiates it once per receive port. We do not use the reference
+congestion control library shipped with the UET reference provider as the
+baseline, because it implements an earlier variant of the algorithm and
+reads the wall clock; we use it only to cross-check single-port behavior
+under a simulated-time shim.
+
+\emph{Failures.} A scenario can fail and restore host links and ToRs at
+given times. Separate parameters control when the host detects a link
+failure (LACP), when the ToR detects it, when the ToR withdraws the /32
+route (ARP aging), and how long BGP takes to update the Spines; one-sided
+failures set one of the detection times to infinity. We sweep these
+parameters instead of fixing them to measured values.
+
+\emph{Validation.} Before producing results we check event ordering and
+hashing determinism with unit tests, verify that $N$ NSCC senders sharing
+one bottleneck converge to fair shares with queueing delay near the target,
+compare this against the reference library, and check that repeated runs
+with the same seed produce identical output.

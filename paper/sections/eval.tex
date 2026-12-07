@@ -1,2 +1,102 @@
 \section{Evaluation}
 \label{sec:eval}
+
+We compare the schemes in Table~\ref{tab:schemes}. All of them use the same
+NSCC implementation and the same transport. Every data point is the mean
+over at least five seeds, with 95\% confidence intervals.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Schemes compared.}
+\label{tab:schemes}
+\begin{tabular}{@{}lp{5.6cm}@{}}
+\toprule
+Scheme & Description \\
+\midrule
+ROCELAG & One port and one EV per PDC; models per-QP pinning \\
+NSCC-OBL & NSCC, oblivious spraying, $\tau(e)=e \bmod 2$ \\
+NSCC-REPS & NSCC, REPS path-aware spraying, $\tau(e)=e \bmod 2$ \\
+PA-MAP & NSCC-REPS plus the receive-port map and alternating scheduling
+  only (\S\ref{sec:design-ack}--\S\ref{sec:design-sched}) \\
+\panscc & Full design (\S\ref{sec:design}) \\
+ORACLE & Knows the receive-port map and the instantaneous queue depth of
+  every receive port \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Steady-State Balance}
+\label{sec:eval-steady}
+
+Hosts exchange long-lived traffic in a random permutation and in an
+all-to-all pattern. We measure each PDC's goodput and the receive-port
+imbalance, defined as the ratio of the busier port's load to the mean of the
+two. \pending{Fig.~\ref{fig:eval-steady}: goodput and imbalance CDFs}.
+
+\pendingfig{Steady state: (a) per-PDC goodput, (b) CDF of receive-port
+imbalance.}{fig:eval-steady}
+
+\subsection{Micro-Incast on One Receive Port}
+\label{sec:eval-incast}
+
+$M$ senders start short bursts toward one receiver at the same time, while a
+background flow already loads one of its ports. We report median and 99th
+percentile flow completion time (FCT) of the bursts and the peak queue at
+the receiver's ToRs. \pending{Fig.~\ref{fig:eval-incast}: p50/p99 FCT and
+peak queue vs.\ $M$}.
+
+\pendingfig{Micro-incast: p50 and p99 FCT and peak ToR queue versus the
+number of senders $M$.}{fig:eval-incast}
+
+\subsection{Link and ToR Failures}
+\label{sec:eval-fail}
+
+We fail the link to one receive port, and separately one ToR, during a
+transfer, and sweep the time until the /32 route is withdrawn. We report
+goodput over time, the time until goodput recovers to 90\% of the remaining
+capacity, and bytes lost. \pending{Fig.~\ref{fig:eval-fail}: goodput vs.\
+time and recovery time vs.\ withdrawal delay}.
+
+\pendingfig{Failure of a receive-port link: goodput over time, and recovery
+time versus route-withdrawal delay.}{fig:eval-fail}
+
+\subsection{One-Sided Failures}
+\label{sec:eval-onesided}
+
+The ToR detects a link failure but the host does not, or the reverse. We
+report how long traffic is black-holed and how many retransmissions occur.
+\pending{Fig.~\ref{fig:eval-onesided}}.
+
+\pendingfig{One-sided failures: black-hole duration and retransmissions.}{fig:eval-onesided}
+
+\subsection{Hash Polarization}
+\label{sec:eval-polar}
+
+With the polarized hashing mode, we measure the load ratio between the two
+receive ports of each host. \pending{Fig.~\ref{fig:eval-polar}}.
+
+\pendingfig{Receive-port load ratio with independent and polarized
+hashing.}{fig:eval-polar}
+
+\subsection{Fairness with Single-Port Flows}
+\label{sec:eval-fair}
+
+\panscc{} PDCs share bottlenecks with NSCC PDCs to single-port receivers.
+We report Jain's fairness index at shared fabric links and at receiver
+ports, with linked and with uniform coupling. \pending{Fig.~\ref{fig:eval-fair}}.
+
+\pendingfig{Jain's fairness index between \panscc{} and single-port NSCC
+PDCs, with linked and uniform coupling.}{fig:eval-fair}
+
+\subsection{Sensitivity}
+\label{sec:eval-sens}
+
+We vary the EV space size, \texttt{port\_mark\_frac},
+\texttt{other\_port\_max}, \texttt{port\_dead\_rtts}, and the coupling rule,
+and test whether the default 50\% saturation rule of NSCC-REPS disables load
+balancing when one of two receive ports is congested
+(\S\ref{sec:prob-d}). \pending{Fig.~\ref{fig:eval-sens}}.
+
+\pendingfig{Sensitivity of goodput and p99 FCT to the EV space size and the
+port classification thresholds.}{fig:eval-sens}

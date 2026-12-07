@@ -1,2 +1,31 @@
 \section{Discussion}
 \label{sec:discussion}
+
+\emph{Dual-homed versus multi-plane.} A multi-plane fabric gives each NIC
+port its own plane, so a packet sent on port~0 arrives on the receiver's
+port~0. The transmit port then determines the receive port, and UE~1.1
+covers this case. HPN combines both ideas: its hosts are dual-homed with one
+IP address at the access layer, and its second tier is dual-plane, so that
+traffic from port~0 reaches only port~0~\cite{qian2024hpn}. Multi-plane
+designs require planes to be built and operated separately and offer no path
+between planes when a port fails, while dual-homed access reuses a single
+fabric that is also shared with general-purpose traffic. We expect both
+designs to stay in use, and \panscc{} only matters where receive ports are
+chosen by the fabric.
+
+\emph{Hardware cost.} \panscc{} adds, per destination FA, a map of $|\mathcal{E}|$
+entries of a few bits, and per CCC, a second NSCC state block and two marked-EV
+counters. The map is shared by all PDCs to the same destination, so its cost
+scales with the number of destinations, not of PDCs. The receiver needs only
+to copy the ingress port into the acknowledgement.
+
+\emph{Proposed specification changes.} Our analysis suggests three changes
+to UE~1.1: (1)~define a \texttt{ccx\_type} that carries the ingress port in
+ACK\_CCX; (2)~apply the path-aware spraying saturation rule per receive port
+for multi-port receivers instead of per CCC; (3)~allow last-hop congestion
+signals to drive load balancing when the receiver has more than one port.
+
+\emph{Limitations.} Our results come from simulation of a two-tier fabric.
+We model the parts of the transport that affect congestion control, not the
+full semantic sublayer. We have not evaluated three-tier fabrics, hosts with
+more than two ports, or interaction with RCCC.
