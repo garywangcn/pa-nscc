@@ -17,10 +17,12 @@ struct base {
 
 static bool port_ok(void *arg, uint16_t ev) { return (*(uint8_t *)arg >> (ev % 2)) & 1; }
 
-static bool b_gsp(struct ccc *c, uint8_t mask, simtime_t now, uint8_t *port, uint16_t *ev)
+static bool b_gsp(struct ccc *c, uint8_t mask, simtime_t now, uint8_t *port, uint16_t *ev, bool *ack_req)
 {
 	struct base *b = (struct base *)c;
 	int e;
+
+	*ack_req = false;
 
 	if (!nscc_can_send(&b->n))
 		return false;
@@ -40,9 +42,9 @@ static bool b_gsp(struct ccc *c, uint8_t mask, simtime_t now, uint8_t *port, uin
 	return true;
 }
 
-static void b_send(struct ccc *c, uint16_t ev, uint8_t port, uint32_t bytes, simtime_t now)
+static void b_send(struct ccc *c, uint32_t psn, uint16_t ev, uint8_t port, uint32_t bytes, simtime_t now)
 {
-	(void)ev; (void)port; (void)now;
+	(void)psn; (void)ev; (void)port; (void)now;
 	nscc_on_send(&((struct base *)c)->n, bytes);
 }
 

@@ -37,10 +37,11 @@ struct loss_info {
 
 struct ccc;
 struct ccc_ops {
-	/* free_mask: bit k set if port k can take a packet now. */
+	/* free_mask: bit k set if port k can take a packet now.
+	 * *ack_req: ask the receiver to ACK this packet (UE 1.1 §3.6.12). */
 	bool (*get_send_params)(struct ccc *c, uint8_t free_mask, simtime_t now,
-				uint8_t *port, uint16_t *ev);
-	void (*on_send)(struct ccc *c, uint16_t ev, uint8_t port, uint32_t bytes, simtime_t now);
+				uint8_t *port, uint16_t *ev, bool *ack_req);
+	void (*on_send)(struct ccc *c, uint32_t psn, uint16_t ev, uint8_t port, uint32_t bytes, simtime_t now);
 	void (*on_ack)(struct ccc *c, const struct ack_info *a, simtime_t now);
 	void (*on_loss)(struct ccc *c, const struct loss_info *l, simtime_t now);
 	void (*on_port_state)(struct ccc *c, uint8_t port, bool up, simtime_t now);

@@ -97,7 +97,7 @@ static void arm_rto(struct pdc *p, simtime_t at)
 	sim_at(p->tr->s, at, ev_rto, p->tr, p);
 }
 
-static void send_one(struct pdc *p, uint8_t lport, uint8_t pport, uint16_t ev, simtime_t now)
+static void send_one(struct pdc *p, uint8_t lport, uint8_t pport, uint16_t ev, bool ack_req, simtime_t now)
 {
 	struct transport *tr = p->tr;
 	uint32_t psn;
@@ -124,7 +124,7 @@ static void send_one(struct pdc *p, uint8_t lport, uint8_t pport, uint16_t ev, s
 		r->rtx_count++;
 		p->retx++;
 	}
-	p->ccc->ops->on_send(p->ccc, ev, lport, r->bytes, now);
+	p->ccc->ops->on_send(p->ccc, psn, ev, lport, r->bytes, now);
 	tr->hosts[p->src].tx_bytes[pport] += r->bytes;
 	arm_rto(p, now + tr->rto);
 	if (!retx && psn == tr->test_drop_psn) {
@@ -146,7 +146,7 @@ static void send_one(struct pdc *p, uint8_t lport, uint8_t pport, uint16_t ev, s
 	k->size = r->bytes;
 	k->payload = pkt_payload(p, psn);
 	k->retx = retx;
-	k->ar = (psn == p->npkts - 1);
+	k->ar = ack_req || psn == p->npkts - 1;
 	k->tx_time = now;
 	topo_host_send(tr->t, p->src, pport, k);
 }
@@ -182,15 +182,16 @@ static void host_kick(struct transport *tr, int hi, simtime_t now)
 			struct pdc *p = h->pdcs[(h->rr + i) % h->n];
 			uint8_t lport, pport;
 			uint16_t ev;
+			bool ar = false;
 
 			if (!has_data(p))
 				continue;
-			if (!p->ccc->ops->get_send_params(p->ccc, mask, now, &lport, &ev))
+			if (!p->ccc->ops->get_send_params(p->ccc, mask, now, &lport, &ev, &ar))
 				continue;
 			pport = tr->aware ? lport : phys_of(h, lport);
 			if (!idle[pport])
 				continue;
-			send_one(p, lport, pport, ev, now);
+			send_one(p, lport, pport, ev, ar, now);
 			h->rr = (h->rr + i + 1) % h->n;
 			sent = true;
 		}
@@ -526,6 +527,7 @@ uint64_t pdc_retx(const struct pdc *p) { return p->retx; }
 int pdc_src(const struct pdc *p) { return p->src; }
 int pdc_dst(const struct pdc *p) { return p->dst; }
 double pdc_ccc_inflight(const struct pdc *p) { return p->ccc->ops->inflight(p->ccc); }
+struct ccc *pdc_ccc(struct pdc *p) { return p->ccc; }
 uint64_t pdc_rcvd_bytes(const struct pdc *p) { return p->r_rcvd; }
 uint64_t pdc_acks_rx_port(const struct pdc *p, int port) { return p->acks_rx[port]; }
 int transport_npdcs(const struct transport *tr) { return (int)tr->npdcs; }

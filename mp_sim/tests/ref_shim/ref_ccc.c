@@ -16,10 +16,12 @@ struct refc {
 
 void uet_cc_state_update(void *handle, bool can_send) { ((struct refc *)handle)->ready = can_send; }
 
-static bool r_gsp(struct ccc *c, uint8_t mask, simtime_t now, uint8_t *port, uint16_t *ev)
+static bool r_gsp(struct ccc *c, uint8_t mask, simtime_t now, uint8_t *port, uint16_t *ev, bool *ack_req)
 {
 	struct refc *r = (struct refc *)c;
 	uint32_t e;
+
+	*ack_req = false;
 
 	ref_sim_now_ps = now;
 	if (!r->ready)
@@ -33,8 +35,8 @@ static bool r_gsp(struct ccc *c, uint8_t mask, simtime_t now, uint8_t *port, uin
 	return true;
 }
 
-static void r_send(struct ccc *c, uint16_t ev, uint8_t p, uint32_t b, simtime_t now)
-{ (void)c; (void)ev; (void)p; (void)b; (void)now; }
+static void r_send(struct ccc *c, uint32_t psn, uint16_t ev, uint8_t p, uint32_t b, simtime_t now)
+{ (void)psn; (void)c; (void)ev; (void)p; (void)b; (void)now; }
 
 static void r_ack(struct ccc *c, const struct ack_info *a, simtime_t now)
 {
