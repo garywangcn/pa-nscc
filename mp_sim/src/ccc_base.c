@@ -12,7 +12,7 @@ struct base {
 	struct evpool pool;
 	uint16_t fixed_ev;
 	uint8_t fixed_port;
-	simtime_t rtt;
+	simtime_t rtt, to_retire;
 	double mtu, ack_trig;
 };
 
@@ -36,7 +36,7 @@ static bool b_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_params
 		sp->ev = b->fixed_ev;
 		return true;
 	}
-	e = b->s == SCH_NSCC_REPS ? evpool_next_reps(&b->pool, now, port_ok, &mask)
+	e = b->s != SCH_NSCC_OBL ? evpool_next_reps(&b->pool, now, port_ok, &mask)
 				  : evpool_next_oblivious(&b->pool, port_ok, &mask);
 	if (e < 0)
 		return false;
@@ -56,7 +56,7 @@ static void b_ack(struct ccc *c, const struct ack_info *a, simtime_t now)
 	struct base *b = (struct base *)c;
 
 	nscc_on_ack(&b->n, a->newly_rcvd, a->m, a->rtt, PS_TO_S(now));
-	if (b->s == SCH_NSCC_REPS)
+	if (b->s != SCH_NSCC_OBL)
 		evpool_feedback(&b->pool, a->trig_ev, a->m, now, b->rtt);
 }
 
@@ -68,8 +68,13 @@ static void b_loss(struct ccc *c, const struct loss_info *l, simtime_t now)
 		nscc_on_nack(&b->n, l->r->bytes, true, -1, PS_TO_S(now));
 	else
 		nscc_on_inferred_loss(&b->n, l->r->bytes);
-	if (b->s == SCH_NSCC_REPS)
+	if (b->s != SCH_NSCC_OBL)
 		evpool_feedback(&b->pool, l->r->ev, true, now, b->rtt);
+	/* UE 1.1 §3.6.16.5: with trimming, congestion is reported by NACKs, so a
+	 * timeout or inferred loss points at a failure; avoid the EV until routing
+	 * has reconverged. No cap: the "too many EVs" caution is for no trimming. */
+	if (b->s == SCH_NSCC_REPS_TO && !l->trimmed)
+		evpool_retire(&b->pool, l->r->ev, now + b->to_retire);
 }
 
 static void b_port(struct ccc *c, uint8_t port, bool up, simtime_t now)
@@ -95,6 +100,7 @@ struct ccc *ccc_base_new(enum scheme s, const struct ccc_env *env)
 	b->c.ops = &base_ops;
 	b->s = s;
 	b->rtt = env->base_rtt;
+	b->to_retire = env->cfg->to_retire;
 	b->mtu = env->mtu;
 	b->ack_trig = env->cfg->ack_every * env->mtu;	/* ACK_Gen_Trigger */
 	rng_seed(&r, env->seed);

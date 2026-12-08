@@ -62,3 +62,17 @@ TEST(test_pool_respects_ok_filter)
 		CHECK(evpool_next_reps(&p, 0, even_ok, NULL) % 2 == 0);
 	}
 }
+
+TEST(test_evpool_retire_skips_until_expiry)
+{
+	struct evpool p;
+	mkpool(&p, 16);
+	evpool_retire(&p, 3, 1000000);
+	evpool_feedback(&p, 3, false, 0, 1000);		/* recycling must not revive it */
+	for (int ev = 4; ev < 12; ev++) evpool_feedback(&p, (uint16_t)ev, true, 0, 1000);
+	/* 50% marked: saturation stops ECN skipping, but not retirement */
+	for (int i = 0; i < 64; i++) CHECK(evpool_next_reps(&p, 10, all_ok, NULL) != 3);
+	int got = 0;
+	for (int i = 0; i < 32; i++) got |= evpool_next_reps(&p, 1000001, all_ok, NULL) == 3;
+	CHECK(got);
+}

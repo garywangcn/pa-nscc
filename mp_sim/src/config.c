@@ -51,6 +51,7 @@ static const struct key keys[] = {
 	{ "pa.unk_every", K_INT, F(unk_every) },
 	{ "pa.sub_maxwnd_ports", K_DBL, F(sub_maxwnd_ports) },
 	{ "lb.sat_frac", K_DBL, F(sat_frac) },
+	{ "lb.to_retire_us", K_US, F(to_retire) },
 	{ "workload.mix_scheme", K_SCHEME, F(mix_scheme) },
 	{ "scheme", K_SCHEME, F(scheme) },
 	{ "seed", K_U64, F(seed) },
@@ -72,7 +73,7 @@ static const struct key keys[] = {
 #undef F
 
 static const char *scheme_names[SCH_COUNT] = {
-	"rocelag", "nscc-obl", "nscc-reps", "pa-map", "pa-nscc", "oracle"
+	"rocelag", "nscc-obl", "nscc-reps", "pa-map", "pa-nscc", "oracle", "nscc-reps-to"
 };
 
 const char *scheme_name(enum scheme s) { return s < SCH_COUNT ? scheme_names[s] : "?"; }
@@ -118,6 +119,7 @@ int cfg_defaults(struct sim_cfg *c)
 	c->unk_every = 8;
 	c->sub_maxwnd_ports = 1.0;
 	c->sat_frac = 0.5;
+	c->to_retire = 1000000 * PS_PER_US;	/* BGP-scale: ~1 s */
 	c->mix_scheme = SCH_NSCC_REPS;
 	c->scheme = SCH_NSCC_REPS;
 	c->seed = 1;

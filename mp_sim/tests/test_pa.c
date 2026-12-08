@@ -380,3 +380,35 @@ TEST(test_pa_survives_tx_blackhole)
 	CHECK(pdc_done(p));
 	transport_free(tr); topo_free(t); sim_free(s);
 }
+
+/* C1: UE 1.1 §3.6.16.5 with trimming: a timed-out EV is avoided until routing reconverges. */
+TEST(test_reps_to_retires_timed_out_ev)
+{
+	struct u u = mku(SCH_NSCC_REPS_TO, false);
+	uint16_t ev = 0;
+	next_psn = 0;
+	send1(&u, 0, &ev);
+	struct resolved r = { 0, ev, (uint8_t)(ev % 2), 4200, 0, false };
+	struct loss_info l = { &r, false, true, -1, false };
+	u.cc->ops->on_loss(u.cc, &l, 10 * RTT);
+	/* trims of other EVs must not retire them */
+	struct resolved r2 = { 1, (uint16_t)((ev + 1) % 256), 0, 4200, 0, false };
+	struct loss_info l2 = { &r2, true, false, 0, false };
+	u.cc->ops->on_loss(u.cc, &l2, 10 * RTT);
+	int hit = 0, hit2 = 0;
+	for (int i = 0; i < 2000; i++) {		/* 2 ms, far less than the 1 s retirement */
+		struct send_params sp = { .new_data = true };
+		simtime_t t = 20 * RTT + (simtime_t)i * PS_PER_US;
+		if (!u.cc->ops->get_send_params(u.cc, 3, t, &sp))
+			continue;
+		u.cc->ops->on_send(u.cc, next_psn, sp.ev, sp.port, 4200, t);
+		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false };
+		struct ack_info a = { &ra, 1, sp.ev, sp.port, true, 0, 4200, 5e-6 };	/* marked: no recycling, walk the space */
+		u.cc->ops->on_ack(u.cc, &a, t);
+		hit += sp.ev == ev;
+		hit2 += sp.ev == r2.ev;
+	}
+	CHECK(hit == 0);
+	CHECK(hit2 > 0);
+	freeu(&u);
+}

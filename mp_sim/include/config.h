@@ -6,7 +6,7 @@
 #define SIMTIME_NEVER UINT64_MAX
 #define MAX_FAIL 8
 
-enum scheme { SCH_ROCELAG, SCH_NSCC_OBL, SCH_NSCC_REPS, SCH_PA_MAP, SCH_PA_NSCC, SCH_ORACLE, SCH_COUNT };
+enum scheme { SCH_ROCELAG, SCH_NSCC_OBL, SCH_NSCC_REPS, SCH_PA_MAP, SCH_PA_NSCC, SCH_ORACLE, SCH_NSCC_REPS_TO, SCH_COUNT };
 enum hash_mode { HASH_INDEPENDENT, HASH_POLARIZED };
 enum ecn_mode { ECN_RED, ECN_STEP };
 enum wl_kind { WL_PERMUTATION, WL_ALLTOALL, WL_INCAST, WL_PAIR, WL_MIX };
@@ -57,6 +57,7 @@ struct sim_cfg {
 	simtime_t map_ttl;		/* rho-hat entries older than this are revalidated */
 	int ar_every, unk_every;
 	double sub_maxwnd_ports;		/* sub-window cap in port BDPs (x 1.5) */	/* per-rx-port AR interval; relearn one unknown EV every N sends */
+	simtime_t to_retire;		/* NSCC-REPS+TO: avoid a timed-out EV this long */
 	double sat_frac;		/* REPS: stop skipping marked EVs at this fraction */
 	enum scheme mix_scheme;		/* WL_MIX: scheme of every other PDC */
 	/* run */

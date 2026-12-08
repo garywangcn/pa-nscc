@@ -80,7 +80,7 @@ int evpool_next_reps(struct evpool *p, simtime_t now, ev_ok_fn ok, void *arg)
 
 		p->rec_head = (uint8_t)((p->rec_head + 1) % RECYCLE_N);
 		p->rec_cnt--;
-		if (ev != UINT16_MAX && ok(arg, ev) && p->skip_until[ev] <= now)
+		if (ev != UINT16_MAX && ok(arg, ev) && p->skip_until[ev] <= now && p->retire_until[ev] <= now)
 			return ev;
 	}
 	if (!p->n)
@@ -90,13 +90,19 @@ int evpool_next_reps(struct evpool *p, simtime_t now, ev_ok_fn ok, void *arg)
 		uint16_t ev = p->evs[p->next];
 
 		p->next = (uint16_t)((p->next + 1) % p->n);
-		if (!ok(arg, ev))
+		if (!ok(arg, ev) || p->retire_until[ev] > now)
 			continue;
 		if (!saturated && p->skip_until[ev] > now)
 			continue;
 		return ev;
 	}
 	return evpool_next_oblivious(p, ok, arg);	/* everything skipped: fall back */
+}
+
+void evpool_retire(struct evpool *p, uint16_t ev, simtime_t until)
+{
+	if (ev < EV_MAX && until > p->retire_until[ev])
+		p->retire_until[ev] = until;
 }
 
 void evpool_feedback(struct evpool *p, uint16_t ev, bool marked, simtime_t now, simtime_t rtt)
