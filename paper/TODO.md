@@ -128,6 +128,36 @@
 - [x] Author to confirm presenting "ingress port in ACK" as own design.
 - [ ] Final independent review of the simulator (plan 2) and the updated paper text.
 
+## ACK_CCX / NACK_CCX overhead (raised 2026-12-07)
+- [ ] §6.5: besides ACK count (+40%: 0.306 -> 0.427 ACK/pkt), report the per-ACK size increase
+      ACK_CC (12+16 B) -> ACK_CCX (12+24 B), ~+8 B/ACK: reverse bytes ~0.47% -> ~0.73% of data
+      (64 B wire ACK assumed).
+- [ ] Report NACK (= trim) counts: steady state negligible (PA-NSCC 0, NSCC-REPS 0.0001/pkt);
+      incast M=8 with shared port PA-NSCC 0.103 vs NSCC-REPS 0.060 NACK/pkt (+70%), same cause
+      as the burst-FCT cost (coupled per-port sub-windows).
+- [ ] Optionally model ACK sizes per format in mp_sim (ACK_CC vs ACK_CCX, NACK vs NACK_CCX) and
+      rerun the affected scenarios.
+- [ ] Note rx_trims counts trims at ToR->host ports only.
+
+## Receive-port state machine (raised 2026-12-07)
+States per (PDC, rx port r): L learning -> A alive <-> V avoid (1 RTT congestion) ;
+A -> D dead/black hole (group silence) ; D -> A when an ACK/NACK REPORTS rx_port = r ;
+D -> R routed-away when probe/ACKs for r's EVs report rx_port = o (routing converged) ;
+R -> A when EVs report rx_port = r again and fresh mapped(r) >= 8 ; any -> L on map reset/aging.
+- [ ] Fix D exit: leave D only on an ACK/NACK whose reported ingress port is r (today any ACK
+      of a psn in group (tau, r) clears dead[r], wrongly after BGP convergence).
+- [ ] Add state R: no EVs map to r after convergence; stop probing; do not fall back to
+      learning mode (today mapped(r)=0 keeps the PDC in learning: every packet unknown + AR).
+- [ ] Stop probes once R is entered; R -> A detected passively via drift (ACK rx_port = r).
+- [ ] Sender port down/up (host-detected and inferred tx_dead) and switch cases documented
+      against the FSM: receiver ToR = rx port failure; sender ToR = tx port; Spine = scattered
+      timeouts -> quarantine expiry re-tests EVs, ECMP rehash -> drift / reset; idle-time
+      changes -> map aging.
+- [ ] Tests: test_rx_dead_to_routed_after_convergence (no probes, no learning storm),
+      test_routed_to_alive_on_restore, test_dead_exit_requires_rx_port_r.
+- [ ] Paper: redraw Fig. 12 with L/A/V/D/R and the transitions above; §4.6 text.
+- [ ] Rerun failure / onesided / txhole scenarios after the fix; update figures and numbers.
+
 ## Notes (2026-12-07)
 - Micro-incast experiment: implemented as the receive-port skew scenarios (one PDC, total =
   receiver capacity; and full fabric). The "time above ECN threshold" metric was dropped:

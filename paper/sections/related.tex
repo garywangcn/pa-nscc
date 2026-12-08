@@ -4,8 +4,9 @@
 \emph{Dual-ToR access and failure tolerance.} HPN describes non-stacked
 dual-ToR access in production and motivates it by the failures of stacked
 designs~\cite{qian2024hpn}. SHIFT tolerates RDMA network failures by moving
-traffic to backup NICs within a host, and notes that dual-port NICs and
-dual-ToR designs can tolerate access-layer failures~\cite{shift}. Meta describes routing and
+traffic to backup NICs within a host, and notes that access-layer
+failures can be tolerated through dual-port NICs or dual-ToR
+designs~\cite[\S1]{shift}. Meta describes routing and
 congestion control choices for its RoCE training fabric~\cite{meta-roce}.
 BGP is the routing protocol of choice in large data centers~\cite{rfc7938}.
 These works use single-path transports; we study a spraying transport on
@@ -13,8 +14,9 @@ dual-homed hosts.
 
 \emph{Gray failures.} Silent, partial packet loss that routing does not
 react to is a known cause of cloud outages~\cite{grayfailure}. NetBouncer
-localizes faulty links and devices by active probing~\cite{netbouncer}, and
-007 locates the cause of drops from end hosts~\cite{zero07}. For networks
+localizes faulty links and devices by active probing~\cite{netbouncer},
+007 locates the cause of drops from end hosts~\cite{zero07}, and FANcY
+detects gray failures in the data plane of ISP switches~\cite{fancy}. For networks
 that spray packets, FlowPulse exploits the periodic traffic of ML training to
 catch failures~\cite{flowpulse}, and SpraySense detects gray failures from
 discrepancies between the paths of sprayed packets~\cite{spraysense}. These
@@ -22,10 +24,11 @@ systems detect and localize failures for operators; \panscc{} instead
 reacts within the transport, using the pattern of its own EV timeouts to
 infer the failure domain, and the two are complementary.
 
-\emph{Packet spraying and load balancing.} SMaRTT-REPS and REPS form the
+\emph{Packet spraying and load balancing.} SMaRTT and REPS form the
 basis of UET's congestion control and path-aware spraying~\cite{smartt,reps}.
 MRC sprays RDMA packets across a multi-plane fabric~\cite{mrc}, and
-Multi-Plane HyperX gives each NIC port its own network
+Multi-Plane HyperX studies HyperX topologies in multi-plane designs, in
+which each NIC port is allocated to an independent
 plane~\cite{multiplane-hyperx}. Ethereal argues that careful flow
 placement with single-path transport can approach the performance of
 spraying in training workloads~\cite{ethereal}. All of these assume that the
