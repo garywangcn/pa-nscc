@@ -5,7 +5,12 @@
 
 struct pa_stats {
 	uint64_t sends[2], unk_sends, probes, resets, drifts;
-	bool dead[2];
+	bool dead[2];			/* receive port r currently declared dead */
+	bool tx_dead[2];		/* local transmit port k inferred dead */
+	bool grp_dead[4];		/* group (tau, rho) = 2*tau + rho excluded */
+	uint64_t rx_dead_events, tx_dead_events, grp_dead_events, quarantined;
+	/* acknowledgement requests by reason */
+	uint64_t ar_unknown, ar_probe, ar_periodic, ar_window;
 };
 
 /* Shared per (src, dst) EV -> receive-port map; -1 = unknown. */

@@ -211,3 +211,172 @@ TEST(test_pamap_and_oracle_deliver)
 		transport_free(tr); topo_free(t); sim_free(s);
 	}
 }
+
+/* ---- failure-domain inference, AR policy, map aging (plan 3, task 3) ---- */
+
+/* Send n packets, return their EVs/rx ports/tx ports. */
+static void sendn(struct u *u, int n, simtime_t now, uint16_t *ev, int *rx, int *tx)
+{
+	for (int i = 0; i < n; i++) {
+		struct send_params sp = { .new_data = true };
+		CHECK(u->cc->ops->get_send_params(u->cc, 3, now, &sp));
+		u->cc->ops->on_send(u->cc, next_psn++, sp.ev, sp.port, 4200, now);
+		ev[i] = sp.ev; tx[i] = sp.port; rx[i] = pa_map_get(u->map, sp.ev);
+	}
+}
+
+static void ack_psn1(struct u *u, uint32_t psn, uint16_t ev, int tx, int rx, simtime_t now)
+{
+	struct resolved r = { psn, ev, (uint8_t)tx, 4200, 0, false };
+	struct ack_info a = { &r, 1, ev, (uint8_t)tx, false, (int8_t)rx, 4200, 5e-6 };
+	u->cc->ops->on_ack(u->cc, &a, now);
+}
+
+/* Run rounds in which only packets satisfying keep(tx, rx) are acknowledged. */
+static void rounds(struct u *u, int nr, bool (*keep)(int tx, int rx), simtime_t *t)
+{
+	for (int k = 0; k < nr; k++, *t += RTT) {
+		uint16_t ev[16]; int rx[16], tx[16];
+		uint32_t base = next_psn;
+		sendn(u, 16, *t, ev, rx, tx);
+		for (int i = 0; i < 16; i++)
+			if (keep(tx[i], rx[i]))
+				ack_psn1(u, base + (uint32_t)i, ev[i], tx[i], rx[i], *t + RTT / 2);
+	}
+}
+
+static bool not_tx1(int tx, int rx) { (void)rx; return tx != 1; }
+static bool not_g11(int tx, int rx) { return !(tx == 1 && rx == 1); }
+
+TEST(test_fdi_tx_port_dead)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	simtime_t t = 0;
+	next_psn = 0;
+	rounds(&u, 8, not_tx1, &t);
+	pa_get_stats(u.cc, &st);
+	CHECK(st.tx_dead[1] && !st.tx_dead[0]);
+	CHECK(!st.dead[0] && !st.dead[1]);		/* not mistaken for an rx port */
+	/* after inference, new packets avoid tx port 1 (except tx probes) */
+	uint16_t ev[16]; int rx[16], tx[16];
+	sendn(&u, 16, t, ev, rx, tx);
+	int on1 = 0;
+	for (int i = 0; i < 16; i++) on1 += tx[i] == 1;
+	CHECK(on1 <= 1);
+	freeu(&u);
+}
+
+TEST(test_fdi_group_dead)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	simtime_t t = 0;
+	next_psn = 0;
+	rounds(&u, 8, not_g11, &t);
+	pa_get_stats(u.cc, &st);
+	CHECK(st.grp_dead[3]);				/* group (tau=1, rho=1) */
+	CHECK(!st.tx_dead[1] && !st.dead[1]);
+	freeu(&u);
+}
+
+TEST(test_fdi_scattered_quarantine_capped)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	next_psn = 0;
+	/* time out every packet of 200 distinct EVs: quarantine must stop at the cap */
+	for (int i = 0; i < 200; i++) {
+		uint16_t ev[1]; int rx[1], tx[1];
+		sendn(&u, 1, 0, ev, rx, tx);
+		struct resolved r = { next_psn - 1, ev[0], (uint8_t)tx[0], 4200, 0, false };
+		struct loss_info l = { &r, false, true, -1, false };
+		u.cc->ops->on_loss(u.cc, &l, PS_PER_US);
+	}
+	pa_get_stats(u.cc, &st);
+	CHECK(st.quarantined > 0);
+	CHECK(st.quarantined <= (uint64_t)(0.25 * 256) + 1);
+	freeu(&u);
+}
+
+TEST(test_aging_revalidates_after_idle)
+{
+	struct u u = mku(SCH_PA_NSCC, true);	/* map filled at t = 0 */
+	struct pa_stats st;
+	next_psn = 0;
+	uint16_t ev[8]; int rx[8], tx[8];
+	sendn(&u, 8, 5 * PS_PER_MS, ev, rx, tx);	/* long idle: entries stale */
+	pa_get_stats(u.cc, &st);
+	CHECK(st.unk_sends == 8);
+	CHECK(st.ar_unknown == 8);
+	freeu(&u);
+}
+
+TEST(test_aging_no_extra_ar_when_fresh)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	simtime_t t = 0;
+	next_psn = 0;
+	rounds(&u, 6, not_g11, &t);	/* any ack pattern; map stays fresh */
+	pa_get_stats(u.cc, &st);
+	CHECK(st.ar_unknown == 0);
+	freeu(&u);
+}
+
+TEST(test_rebind_relearns)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	simtime_t t = 0;
+	next_psn = 0;
+	u.cc->ops->on_port_state(u.cc, 1, false, 0);	/* tau=1 EVs rebound, rho reset */
+	int unknown0 = 0;
+	for (int e = 0; e < 256; e++) unknown0 += pa_map_get(u.map, (uint16_t)e) < 0;
+	CHECK(unknown0 >= 120);
+	for (int k = 0; k < 40; k++, t += RTT) {
+		uint16_t ev[16]; int rx[16], tx[16];
+		uint32_t base = next_psn;
+		sendn(&u, 16, t, ev, rx, tx);
+		for (int i = 0; i < 16; i++)	/* receiver reports a port for every EV */
+			ack_psn1(&u, base + (uint32_t)i, ev[i], tx[i], ev[i] % 2, t + RTT / 2);
+	}
+	int unknown1 = 0;
+	for (int e = 0; e < 256; e++) unknown1 += pa_map_get(u.map, (uint16_t)e) < 0;
+	pa_get_stats(u.cc, &st);
+	CHECK(st.unk_sends > 0);
+	CHECK(unknown1 < unknown0 / 2);
+	freeu(&u);
+}
+
+TEST(test_fdi_no_false_positive_under_incast)
+{
+	struct sim_cfg c;
+	cfg_defaults(&c);
+	c.tor_pairs = 3; c.spines = 4; c.hosts_per_pair = 4; c.scheme = SCH_PA_NSCC;
+	struct sim *s = sim_new(); struct topo *t = topo_build(&c, s);
+	struct transport *tr = transport_new(&c, s, t);
+	struct pdc *p[8];
+	for (int i = 0; i < 8; i++)
+		p[i] = pdc_open(tr, 4 + i, 0, 1ull << 30, 0, NULL, NULL);
+	sim_run(s, 1000 * PS_PER_US);
+	for (int i = 0; i < 8; i++) {
+		struct pa_stats st;
+		pa_get_stats(pdc_ccc(p[i]), &st);
+		CHECK(st.rx_dead_events == 0 && st.tx_dead_events == 0 && st.grp_dead_events == 0);
+	}
+	transport_free(tr); topo_free(t); sim_free(s);
+}
+
+TEST(test_pa_survives_tx_blackhole)
+{
+	struct sim_cfg c = tcfg(SCH_PA_NSCC);
+	struct sim *s = sim_new(); struct topo *t = topo_build(&c, s);
+	struct transport *tr = transport_new(&c, s, t);
+	struct pdc *p = pdc_open(tr, 0, 2, 8u << 20, 0, NULL, NULL);
+	sim_run(s, 10 * PS_PER_US);
+	topo_host_tx_gray(t, 0, 1, 1.0);		/* undetected tx black hole */
+	sim_run(s, 3 * PS_PER_MS);
+	CHECK(pdc_done(p));
+	transport_free(tr); topo_free(t); sim_free(s);
+}

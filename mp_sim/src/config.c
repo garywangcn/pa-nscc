@@ -44,6 +44,11 @@ static const struct key keys[] = {
 	{ "pa.probe_interval_rtts", K_DBL, F(probe_interval_rtts) },
 	{ "pa.port_dead_rtts", K_INT, F(port_dead_rtts) },
 	{ "pa.coupling", K_COUPLE, F(coupling) },
+	{ "pa.quarantine_rtts", K_DBL, F(quarantine_rtts) },
+	{ "pa.quarantine_max_frac", K_DBL, F(quarantine_max_frac) },
+	{ "pa.map_ttl_us", K_US, F(map_ttl) },
+	{ "pa.ar_every", K_INT, F(ar_every) },
+	{ "pa.unk_every", K_INT, F(unk_every) },
 	{ "lb.sat_frac", K_DBL, F(sat_frac) },
 	{ "workload.mix_scheme", K_SCHEME, F(mix_scheme) },
 	{ "scheme", K_SCHEME, F(scheme) },
@@ -105,6 +110,11 @@ int cfg_defaults(struct sim_cfg *c)
 	c->probe_interval_rtts = 2.0;
 	c->port_dead_rtts = 4;
 	c->coupling = COUPLE_LIA;
+	c->quarantine_rtts = 64;
+	c->quarantine_max_frac = 0.25;
+	c->map_ttl = 1 * PS_PER_MS;
+	c->ar_every = 4;
+	c->unk_every = 8;
 	c->sat_frac = 0.5;
 	c->mix_scheme = SCH_NSCC_REPS;
 	c->scheme = SCH_NSCC_REPS;
