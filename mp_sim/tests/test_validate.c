@@ -10,7 +10,14 @@
 
 struct ccc *ref_ccc_new(const struct ccc_env *env);
 
-struct vres { double jain, util, qdelay_ratio; };
+struct vres { double jain, util, qdelay_ratio, wmin, wmax; };
+
+static double jain8(const double *x)
+{
+	double sum = 0, sq = 0;
+	for (int i = 0; i < 8; i++) { sum += x[i]; sq += x[i] * x[i]; }
+	return sq > 0 ? sum * sum / (8 * sq) : 1;
+}
 
 struct sampler { struct topo *t; struct sim *s; double sum; int n; simtime_t until; };
 static void sample(void *ctx, void *arg, simtime_t now)
@@ -40,7 +47,20 @@ static struct vres run_incast(enum scheme s, bool use_ref)
 	for (int i = 0; i < 8; i++) a[i] = pdc_rcvd_bytes(p[i]);
 	struct sampler sp = { t, sm, 0, 0, 5000 * PS_PER_US };
 	sim_at(sm, 1000 * PS_PER_US + 1, sample, &sp, NULL);
-	sim_run(sm, 5000 * PS_PER_US);
+	double wmin = 1, wmax = 0;
+	uint64_t prev[8];
+	for (int i = 0; i < 8; i++) prev[i] = a[i];
+	for (int w = 1; w <= 8; w++) {		/* 0.5 ms windows over [1, 5] ms */
+		double x[8];
+		sim_run(sm, (1000 + (simtime_t)w * 500) * PS_PER_US);
+		for (int i = 0; i < 8; i++) {
+			x[i] = (double)(pdc_rcvd_bytes(p[i]) - prev[i]);
+			prev[i] = pdc_rcvd_bytes(p[i]);
+		}
+		double j = jain8(x);
+		if (j < wmin) wmin = j;
+		if (j > wmax) wmax = j;
+	}
 	double sum = 0, sq = 0;
 	for (int i = 0; i < 8; i++) {
 		double x = (double)(pdc_rcvd_bytes(p[i]) - a[i]);
@@ -51,8 +71,9 @@ static struct vres run_incast(enum scheme s, bool use_ref)
 	r.util = sum * 8 / 4000e-6 / 400e9;
 	double target = 0.75 * PS_TO_S(topo_base_rtt(t));
 	r.qdelay_ratio = (sp.sum / sp.n) / 25e9 / target;
-	printf("  [%s%s] jain=%.3f util=%.3f qdelay/target=%.2f\n", scheme_name(s), use_ref ? "+ref" : "",
-	       r.jain, r.util, r.qdelay_ratio);
+	r.wmin = wmin; r.wmax = wmax;
+	printf("  [%s%s] jain=%.3f util=%.3f qdelay/target=%.2f jain_0.5ms=%.3f..%.3f\n", scheme_name(s),
+	       use_ref ? "+ref" : "", r.jain, r.util, r.qdelay_ratio, r.wmin, r.wmax);
 	ccc_test_factory = NULL;
 	transport_free(tr); topo_free(t); sim_free(sm);
 	return r;

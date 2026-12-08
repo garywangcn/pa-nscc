@@ -1,0 +1,3 @@
+tests = 78 (+ repro)
+[nscc-reps] jain=0.993 util=1.000 qdelay/target=0.95 jain_0.5ms=0.930..0.988
+[nscc-reps+ref] jain=0.534 util=0.962 qdelay/target=0.58 jain_0.5ms=0.463..0.604

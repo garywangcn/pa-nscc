@@ -18,15 +18,16 @@ Challenge & UE~1.1 & Existing mechanism & Gap \\
   Sender cannot see the EV-to-receive-port map; ACKs do not carry the
   ingress port; variance, polarization and cross-sender micro-incast \\
 (c) EV adjustment after failure & \S3.6.16.5 &
-  Stop reusing EVs that time out, one EV at a time &
+  Avoid EVs that time out; with trimming, until routing reconverges &
   Correlated failure of all EVs on one receive port is learned EV by EV;
-  one-sided failures and remaps are not distinguished \\
+  receive-port, transmit-port, gray and remap failures are not
+  distinguished; a retired EV does not show recovery \\
 (d) NSCC adaptation & \S3.6.12, \S3.6.13, \S3.6.16.4 &
   One \texttt{cwnd} per CCC; last-hop trims not used for load balancing;
   50\% saturation threshold &
-  One congested receive port throttles the whole PDC; last-hop congestion
-  \emph{can} be avoided; saturation rule disables balancing at one port in
-  two \\
+  One window cannot tell which receive port is congested, so the PDC
+  overloads a shared port; last-hop congestion \emph{can} be avoided by
+  choosing EVs \\
 \bottomrule
 \end{tabular}
 \end{table*}

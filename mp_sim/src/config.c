@@ -111,7 +111,7 @@ int cfg_defaults(struct sim_cfg *c)
 	c->drift_frac = 0.25;
 	c->probe_interval_rtts = 2.0;
 	c->port_dead_rtts = 4;
-	c->coupling = COUPLE_LIA;
+	c->coupling = COUPLE_UNIFORM;	/* paper §6.6: recommended rule */
 	c->quarantine_rtts = 64;
 	c->quarantine_max_frac = 0.25;
 	c->map_ttl = 1 * PS_PER_MS;

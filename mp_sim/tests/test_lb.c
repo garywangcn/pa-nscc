@@ -76,3 +76,11 @@ TEST(test_evpool_retire_skips_until_expiry)
 	for (int i = 0; i < 32; i++) got |= evpool_next_reps(&p, 1000001, all_ok, NULL) == 3;
 	CHECK(got);
 }
+
+TEST(test_retired_evs_never_chosen_by_fallback)
+{
+	struct evpool p;
+	mkpool(&p, 16);
+	for (int ev = 0; ev < 16; ev += 2) evpool_retire(&p, (uint16_t)ev, 1000000);	/* all even EVs */
+	for (int i = 0; i < 32; i++) CHECK(evpool_next_reps(&p, 10, even_ok, NULL) < 0);
+}

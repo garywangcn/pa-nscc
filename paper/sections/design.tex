@@ -52,19 +52,21 @@ The sender keeps a map $\hat\rho: \mathcal{E}\to\{0,1,\bot\}$ per
 destination fabric address (FA), not per PDC. Spine ECMP hashes packet
 headers, so all PDCs from one FEP to the same FA see the same mapping, and a
 map learned by one PDC is immediately useful to the others. Each entry holds
-the learned port, the time it was last confirmed, and a confirmation count.
+the learned port and the time it was last confirmed.
 
 Entries age out: one not confirmed by an acknowledgement within
 \texttt{map\_ttl} (1\,ms by default) is treated as unknown, because a
 failure or a maintenance action during an idle period can change routing
-without losing a packet. An EV starts as unknown ($\bot$). Packets with unknown EVs are sent under the
+without losing a packet. Entries of a dead receive port or path group do
+not age (\S\ref{sec:design-fail}). An EV starts as unknown ($\bot$). Packets with unknown EVs are sent under the
 aggregate window (\S\ref{sec:design-subwin}). The first acknowledgement for
 such a packet assigns the EV to the reported port. On a new destination, the
 whole map is learned within the first window of packets, which is a single
 round trip at line rate.
 
 The transmit side keeps the rule of \uespec{3.6.16.6}: every EV has one
-fixed transmit port, $\tau(e)=e \bmod P_{tx}$ by default. Unlike the
+fixed transmit port, $\tau(e)=e \bmod P_{tx}$ by default. $\tau$ is kept
+with $\hat\rho$ per destination, so all PDCs to one destination share it. Unlike the
 transmit binding in RoCE LAG, $\tau$ is owned by the CCC. If the NIC loses a
 port, the scheduler removes it from \texttt{free\_port\_list} and the CCC
 rebinds the affected EVs itself, so feedback for an EV never silently
@@ -77,12 +79,12 @@ $(e,\tau(e))$; rebinding $\tau(e)$ resets $\hat\rho(e)$ to unknown.
 \label{sec:design-sched}
 
 Listing~\ref{lst:gsp} shows \texttt{GetSendParams}. The CCC first picks a
-receive port $r$ whose sub-window has room, alternating between eligible
-ports in proportion to their free window. It then picks an EV from port
+receive port $r$ whose sub-window has room, alternating strictly between
+eligible ports. It then picks an EV from port
 $r$'s pool whose transmit port is in the free-port list, using REPS-style
 recycling within the pool: EVs of unmarked acknowledgements are reused
 first, marked EVs are skipped for one RTT. When both sub-windows have room
-and neither port is avoided, the choice alternates strictly, so the packets
+and neither port is avoided, the packets
 the PDC \emph{sends} toward the two receive ports differ by at most one in
 any window, instead of by $O(\sqrt{N})$; arrival order at the receiver can
 still differ by the paths' delay variation. While a port is avoided after
@@ -117,27 +119,27 @@ EV unknown or stale & learn or revalidate $\hat\rho(e)$ with the first packet \\
 Every \texttt{ar\_every}-th packet to each receive port (default 4) & RTT, ECN and liveness samples for every sub-window \\
 \texttt{NSCC.AckRequest()} (\uespec{3.6.13.5}) & window nearly full or below \texttt{ACK\_Gen\_Trigger} \\
 Probe & test a dead receive port, transmit port or path group \\
-Last packet of the PDC & required by \uespec{3.5.11.8.3} \\
+Last packet of the PDC & recommended (SHOULD) by \uespec{3.5.11.8.3} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{lstlisting}[caption={\texttt{GetSendParams} in \panscc.},label={lst:gsp},float=t]
 GetSendParams(free_ports):
-  R = {r : sub[r].alive and
-           sub[r].cwnd - sub[r].inflight >= MTU}
-  if R is empty:
-    if unknown EVs exist and
-       sum(cwnd) - sum(inflight) - unk_inflight >= MTU:
+  if a probe is due: return probe   # dead port/group/tx
+  learning = some ALIVE port has < 8 fresh EVs
+  if learning or every unk_every-th call:
+    if sum(cwnd) - sum(inflight) - unk_inflight >= MTU:
       e = next unknown EV with tau(e) in free_ports
       unk_inflight += pktsize
-      return tau(e), e
-    return NONE                    # not allowed to send
-  P = {r in R : now >= avoid[r]}   # set by OnSignal
+      return tau(e), e, AR
+  R = {r ALIVE : sub[r].cwnd - sub[r].inflight >= MTU}
+  if R is empty: return NONE        # not allowed to send
+  P = {r in R : now >= avoid[r]}    # set by OnSignal
   r = alternate over (P if P else R)
   e = sub[r].pool.recycle_or_next(tau(e) in free_ports)
   sub[r].inflight += pktsize
-  return tau(e), e
+  return tau(e), e, AR per AR policy
 \end{lstlisting}
 
 \subsection{Per-Receive-Port NSCC Sub-Windows}
@@ -191,8 +193,8 @@ our fairness experiments (\S\ref{sec:eval-fair}) favor it.
 Every congestion signal UET delivers is tied to an EV: the M flag of an ACK,
 the EV of a NACK (whether or not it reports trimming), and the EV recorded
 for a PSN that SACK or a timeout declares lost. \panscc{} maps each signal
-through $\hat\rho$ to a receive port, so it does not depend on trimming or on
-switches marking last-hop trims (Figure~\ref{fig:attr}).
+through $\hat\rho$ to a receive port, so attribution does not depend on
+trimming or on switches marking last-hop trims (Figure~\ref{fig:attr}).
 
 The sub-window of that port processes the signal exactly as NSCC would.
 In addition, the CCC tracks, for each receive port, the fraction of its EVs
@@ -201,8 +203,8 @@ that were marked in the last RTT, and classifies the congestion:
   \item \emph{Receive-port congestion} if one port's marked fraction exceeds
         \texttt{port\_mark\_frac} (0.5) while the other's is below
         \texttt{other\_port\_max} (0.25). The CCC then sends new packets on
-        the other port's sub-window for one RTT, instead of skipping
-        individual EVs.
+        the other port's sub-window for one RTT; the marked EVs are also
+        skipped, as below.
   \item \emph{Path congestion} otherwise. The marked EVs are skipped
         individually, as in REPS.
 \end{itemize}
@@ -222,7 +224,7 @@ OnSignal(psn, e, rx_rep, marked, kind):
   if frac[r] > port_mark_frac and
      frac[o] < other_port_max:
     avoid[r] = now + rtt           # prefer port o
-  else if marked:
+  if marked:
     sub[r].pool.skip(e, rtt)       # per-EV (REPS)
 \end{lstlisting}
 
@@ -248,9 +250,14 @@ $(\tau(e),\hat\rho(e))$, four groups for two ports, and declares a group
 \texttt{port\_dead\_rtts} RTTs without any ACK or NACK. Table~\ref{tab:fdi}
 maps silence patterns to failure domains. Requiring a whole group to be
 silent while other groups are acknowledged, and counting NACKs as proof that
-a path delivers, keeps congestion from looking like a failure, and capping
-the quarantine at a fraction of the EV space answers the specification's
-warning against removing too many EVs (\uespec{3.6.16.5}).
+a path delivers, keeps congestion from looking like a failure. The inference
+is enabled only with trimming: without it, congestion drops packets, a
+queue can hold up to 5 Plane\_BDP, and the silence window of four RTTs
+would mistake congestion for failure, which is exactly the case in which
+the specification cautions against removing many EVs (\uespec{3.6.16.5}).
+The quarantine of scattered EVs is short (64 RTTs) and capped at 25\% of
+the EV space, because it targets gray failures that routing never repairs,
+so a quarantined EV is retried rather than retired until convergence.
 
 \begin{table}[t]
 \centering
@@ -269,19 +276,31 @@ scattered EVs & gray failure in the fabric & quarantine each EV for 64 RTTs, at 
 \end{tabular}
 \end{table}
 
-\emph{Receive-port failure.} If all EVs of one receive port go
-unacknowledged for \texttt{port\_dead\_rtts} RTTs while the other port's EVs
-are acknowledged, the CCC declares the port dead. It stops scheduling the
-port but keeps its map entries, so it does not keep sending into a black hole
-while it relearns, and sends one probe packet on one of the port's EVs every
-\texttt{probe\_interval}. Probes carry new data, never the retransmission
-that is holding back the cumulative acknowledgement, so a lost probe cannot
-stall the PDC; when no new data remains, no probes are sent. A probe that is
-acknowledged, or
-acknowledgements that report the port again after BGP restores the route,
-bring the port back. This handles the window of \S\ref{sec:prob-c} in one
-step instead of one EV at a time, and also covers one-sided failures,
-because the decision depends only on what is acknowledged.
+\emph{Receive-port failure.} Each receive port is in one of the states of
+Figure~\ref{fig:fsm}. If all EV groups toward port $r$ stay silent for
+\texttt{port\_dead\_rtts} (4) RTTs while the other port's EVs are
+acknowledged, $r$ becomes \emph{dead}. The CCC stops scheduling $r$, clears
+the increase credit held for it, and keeps its map entries frozen: they do
+not age, so it neither sends into the black hole while relearning nor
+falls back to learning mode. Every \texttt{probe\_interval} (2 RTTs) it
+sends one probe on one of $r$'s EVs with AR set. Probes carry new data,
+never the retransmission that is holding back the cumulative
+acknowledgement, so a lost probe cannot stall the PDC; when no new data
+remains, no probes are sent. Leaving the dead state is decided by the
+ingress port that acknowledgements report. If an ACK or NACK reports a
+packet received on $r$, the port works again and becomes alive. If an
+acknowledgement for an EV mapped to $r$ reports the other port, routing has
+converged around $r$: the port becomes \emph{routed away}, its entries are
+reset to unknown and relearned on the other port, and probing stops,
+because no EV leads to $r$ any more. When the route is restored, the Spines
+send some EVs to $r$ again, acknowledgements report $r$, and the port
+returns through learning, without any probe. This handles the window of
+\S\ref{sec:prob-c} in one step instead of one EV at a time, covers
+one-sided failures, because the decision depends only on what is
+acknowledged, and ends by itself whether routing converges or the port is
+repaired first. A failed ToR on the receiver's side looks the same as a
+failed port; a failed Spine affects a scattered subset of EVs on both ports
+and is handled by quarantine and, after rehashing, by drift.
 
 \emph{Transmit-port failure.} A local port failure is normally reported by
 the NIC; the scheduler removes the port from \texttt{free\_port\_list}, and
@@ -289,6 +308,10 @@ the CCC rebinds $\tau$ for the affected EVs and resets their receive-port
 entries to unknown, since a new transmit port generally changes the receive
 port. If the host does not notice, the inference above finds it. Rebound and
 aged EVs are relearned: one packet in every \texttt{unk\_every} (8) is sent
-on an unknown EV with AR set, under the aggregate window.
+on an unknown EV with AR set, under the aggregate window. A probe of a
+suspected transmit port uses one of two EVs reserved for that purpose,
+one per port, which never carry other data, so the one-port-per-EV rule
+holds for probes as well. Because $\tau$ is shared per destination, one
+PDC's inference applies to all PDCs to that destination.
 
 \input{figs/fig12-drift-fsm}

@@ -99,8 +99,8 @@ thresholds of \uespec{3.6.17} (Plane\_BDP $\approx$ 113\,KB at
 200\,Gb/s and a 4.5\,$\mu$s base RTT), a 2:1 overload grows the queue by
 about 25\,KB per microsecond: ECN marking starts after about 0.9\,$\mu$s,
 every packet is marked after 3.6\,$\mu$s, and trimming starts after
-4.5\,$\mu$s, about one RTT; without trimming, drops start after about
-23\,$\mu$s. The buffer absorbs only overloads shorter than about a
+4.5\,$\mu$s, about one RTT; without trimming, drops start after
+9--23\,$\mu$s, for a drop threshold of 2--5 Plane\_BDP. The buffer absorbs only overloads shorter than about a
 microsecond. Longer ones add queueing delay and ECN marks, to which NSCC
 reacts one RTT later, and then trims and retransmissions, so receive-port
 imbalance has a cost even when the total load fits.
@@ -125,18 +125,23 @@ of order, or dropped. We treat detection and convergence times, and the
 detour-or-drop behavior, as parameters, because they depend on timers and
 routing configuration that differ between deployments.
 
-UE~1.1 lets a CCC stop using EVs that keep timing out, so that it can route
-around failures before the routing protocol does (\uespec{3.6.16.5}),
-which matters because BGP convergence after a failure takes on the order of
+UE~1.1 lets a CCC stop using EVs that time out, so that it can route
+around failures before the routing protocol does (\uespec{3.6.16.5}). With
+path-aware spraying and trimming, loss is rare, and the specification
+suggests avoiding an EV that timed out ``long enough for routing to have
+reconverged''; only without trimming does it caution against removing too
+many EVs. This
+matters because BGP convergence after a failure takes on the order of
 a second in practice, and soft failures, in which a switch drops packets in
 its data plane while its routing protocol stays healthy, are never repaired
-by routing at all~\cite{grayfailure}. This
+by routing at all~\cite{grayfailure}. The
 mechanism works one EV at a time: the CCC learns about each failed EV only
 after that EV's own packets time out or are inferred lost. Here the failure
 has a structure the CCC cannot see, since every EV with $\rho(e)=1$ fails
-together, and could be handled in one step if the CCC knew $\rho$. The
-specification also warns against removing too many EVs at once, a guard that
-slows recovery exactly when half of the space fails.
+together, and could be handled in one step if the CCC knew $\rho$. Retired
+EVs also stay retired: an EV avoided for a convergence-scale period cannot
+show that its path has come back, and if the failure was never seen by
+routing, there is no convergence to wait for.
 
 Several cases make this worse. In a \emph{one-sided} failure, the ToR has
 detected the failure but the host has not, or the reverse, so traffic in one

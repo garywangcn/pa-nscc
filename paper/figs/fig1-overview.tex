@@ -49,8 +49,8 @@
 \end{tikzpicture}
 \caption{A UET PDC between dual-homed, single-IP hosts. The sender picks the
 transmit port of each EV, but the Spine layer's ECMP hash picks the receive
-port. NSCC keeps one window for the whole PDC, so a single congested receive
-port slows all of its traffic. Inset: RoCE LAG instead pins each queue pair
+port. NSCC keeps one window for the whole PDC and cannot tell which receive
+port is congested. Inset: RoCE LAG instead pins each queue pair
 to one port.}
 \label{fig:overview}
 \end{figure}

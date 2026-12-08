@@ -106,8 +106,9 @@ skipping marked EVs once most paths are marked, with a recommended default
 threshold of 50\% (\uespec{3.6.16.4}).
 
 \emph{Ports.} For a multi-port FEP, the packet delivery sublayer scheduler
-calls \texttt{GetSendParams(free\_port\_list)}, which returns a port, an EV
-and a credit target (\uespec{3.6.12}). The CCC must map a chosen EV
+calls \texttt{GetSendParams(free\_port\_list)}, which returns a port, an EV,
+a credit target and whether to request an immediate acknowledgement
+(\uespec{3.6.12}). The CCC must map a chosen EV
 consistently to a single outgoing port, so that the EV echoed in an
 acknowledgement identifies one path (\uespec{3.6.16.6}).
 

@@ -96,7 +96,15 @@ int evpool_next_reps(struct evpool *p, simtime_t now, ev_ok_fn ok, void *arg)
 			continue;
 		return ev;
 	}
-	return evpool_next_oblivious(p, ok, arg);	/* everything skipped: fall back */
+	/* everything ECN-skipped: fall back, but never to a retired EV */
+	for (int tries = 0; tries < p->n; tries++) {
+		uint16_t ev = p->evs[p->next];
+
+		p->next = (uint16_t)((p->next + 1) % p->n);
+		if (ok(arg, ev) && p->retire_until[ev] <= now)
+			return ev;
+	}
+	return -1;
 }
 
 void evpool_retire(struct evpool *p, uint16_t ev, simtime_t until)

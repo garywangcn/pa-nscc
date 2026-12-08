@@ -1,27 +1,33 @@
-% Fig. 12: per-receive-port state machine.
+% Fig. 12: per-receive-port state machine (L/A/V/D/R).
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
   font=\scriptsize,
-  st/.style={draw, circle, minimum size=12mm, align=center, fill=gray!8},
-  arr/.style={-{Stealth[length=1.4mm]}}
+  st/.style={draw, rounded corners=2pt, minimum width=13mm, minimum height=7mm, align=center, fill=gray!8},
+  arr/.style={-{Stealth[length=1.4mm]}},
+  lab/.style={font=\tiny, align=center}
 ]
-  \node[st, fill=green!12] (alive) at (0,0) {alive};
-  \node[st] (learn) at (0,-2.4) {learning};
-  \node[st, fill=red!10] (dead) at (4.4,-1.2) {dead};
-  \draw[arr] (alive) to[bend left=15] node[above, sloped, align=center, font=\tiny]
-     {all EVs unacked for \texttt{port\_dead\_rtts},\\ other port acked} (dead);
-  \draw[arr] (dead) to[bend left=15] node[below, sloped, align=center, font=\tiny]
-     {probe acked, or ACKs\\ report the port again} (learn);
-  \draw[arr] (learn) to[bend left=35] node[left, align=center, font=\tiny]
-     {EVs\\ re-mapped} (alive);
-  \draw[arr] (alive) to[bend left=35] node[right, align=center, font=\tiny]
-     {$>$\texttt{drift\_frac} EVs\\ drift: reset map} (learn);
-  \draw[arr] (alive) to[loop above] node[above, font=\tiny]
-     {single-EV drift: move the EV} (alive);
+  \node[st] (L) at (0,0) {L\\learning};
+  \node[st, fill=green!12] (A) at (2.9,0) {A\\alive};
+  \node[st, fill=yellow!15] (V) at (2.9,2.3) {V\\avoided};
+  \node[st, fill=red!10] (D) at (6.1,0) {D\\dead};
+  \node[st, fill=blue!8] (R) at (6.1,-2.1) {R\\routed away};
+
+  \draw[arr] (L) to[bend left=18] node[above, lab] {$\ge 8$ fresh EVs\\ map to $r$} (A);
+  \draw[arr] (A) to[bend left=18] node[below, lab] {map reset\\ (drift) or aged} (L);
+  \draw[arr] ([xshift=-3mm]A.north) -- node[left, lab, pos=0.55] {$r$ marked $>0.5$,\\ other $<0.25$} ([xshift=-3mm]V.south);
+  \draw[arr] ([xshift=3mm]V.south) -- node[right, lab, pos=0.45] {after\\ 1 RTT} ([xshift=3mm]A.north);
+  \draw[arr] (A) to[bend left=15] node[above, lab, pos=0.55] {groups to $r$ silent\\ 4 RTT (trimming)} (D);
+  \draw[arr] (D) to[bend left=15] node[below, lab] {ACK/NACK reports\\ ingress port $r$} (A);
+  \draw[arr] (D) -- node[right, lab] {an EV of $r$ is\\ reported on the\\ other port: reset\\ $r$'s entries} (R);
+  \draw[arr] (R) -| node[below, lab, pos=0.25] {ACK reports ingress port $r$ (route restored)} (L);
+  \draw[arr] (A) to[loop below, looseness=5] node[below, lab] {one EV drifts: move it} (A);
+  \node[lab, anchor=west] at (6.95,0) {EVs frozen,\\ probe with AR\\ every 2 RTT};
+  \node[lab, anchor=west] at (6.95,-2.1) {no EVs,\\ no probes};
 \end{tikzpicture}
-\caption{Per-receive-port state in \panscc. A port failure is detected as one
-event from the absence of acknowledgements on all its EVs; widespread drift
-resets the map instead of trusting stale history.}
+\caption{Per-receive-port state in \panscc. A dead port keeps its map entries
+(they do not age) and is probed; once an acknowledgement shows that routing
+delivers its EVs to the other port, the port is routed away and no longer
+probed. Any packet reported on the port brings it back.}
 \label{fig:fsm}
 \end{figure}

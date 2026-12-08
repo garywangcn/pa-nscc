@@ -6,10 +6,10 @@ import os
 
 RESULTS = os.environ.get("MP_RESULTS", os.path.join(os.path.dirname(__file__), "..", "..", "mp_sim", "results"))
 FIGDIR = os.path.join(os.path.dirname(__file__), "..", "figs", "data")
-SCHEMES = ["rocelag", "nscc-obl", "nscc-reps", "pa-map", "pa-nscc", "oracle"]
-LABEL = {"rocelag": "ROCELAG", "nscc-obl": "NSCC-OBL", "nscc-reps": "NSCC-REPS",
+SCHEMES = ["rocelag", "nscc-obl", "nscc-reps", "nscc-reps-to", "pa-map", "pa-nscc", "oracle"]
+LABEL = {"rocelag": "ROCELAG", "nscc-obl": "NSCC-OBL", "nscc-reps": "NSCC-REPS", "nscc-reps-to": "NSCC-REPS+TO",
          "pa-map": "PA-MAP", "pa-nscc": "PA-NSCC", "oracle": "ORACLE"}
-COLOR = {"rocelag": "#8c8c8c", "nscc-obl": "#e69f00", "nscc-reps": "#d55e00",
+COLOR = {"rocelag": "#8c8c8c", "nscc-obl": "#e69f00", "nscc-reps": "#d55e00", "nscc-reps-to": "#cc79a7",
          "pa-map": "#56b4e9", "pa-nscc": "#0072b2", "oracle": "#009e73"}
 T95 = {2: 12.706, 3: 4.303, 4: 3.182, 5: 2.776, 6: 2.571, 7: 2.447, 8: 2.365, 9: 2.306, 10: 2.262}
 

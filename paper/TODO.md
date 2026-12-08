@@ -144,19 +144,33 @@ States per (PDC, rx port r): L learning -> A alive <-> V avoid (1 RTT congestion
 A -> D dead/black hole (group silence) ; D -> A when an ACK/NACK REPORTS rx_port = r ;
 D -> R routed-away when probe/ACKs for r's EVs report rx_port = o (routing converged) ;
 R -> A when EVs report rx_port = r again and fresh mapped(r) >= 8 ; any -> L on map reset/aging.
-- [ ] Fix D exit: leave D only on an ACK/NACK whose reported ingress port is r (today any ACK
+- [x] Fix D exit: leave D only on an ACK/NACK whose reported ingress port is r (today any ACK
       of a psn in group (tau, r) clears dead[r], wrongly after BGP convergence).
-- [ ] Add state R: no EVs map to r after convergence; stop probing; do not fall back to
+- [x] Add state R: no EVs map to r after convergence; stop probing; do not fall back to
       learning mode (today mapped(r)=0 keeps the PDC in learning: every packet unknown + AR).
-- [ ] Stop probes once R is entered; R -> A detected passively via drift (ACK rx_port = r).
-- [ ] Sender port down/up (host-detected and inferred tx_dead) and switch cases documented
+- [x] Stop probes once R is entered; R -> A detected passively via drift (ACK rx_port = r).
+- [x] Sender port down/up (host-detected and inferred tx_dead) and switch cases documented
       against the FSM: receiver ToR = rx port failure; sender ToR = tx port; Spine = scattered
       timeouts -> quarantine expiry re-tests EVs, ECMP rehash -> drift / reset; idle-time
       changes -> map aging.
-- [ ] Tests: test_rx_dead_to_routed_after_convergence (no probes, no learning storm),
+- [x] Tests: test_rx_dead_to_routed_after_convergence (no probes, no learning storm),
       test_routed_to_alive_on_restore, test_dead_exit_requires_rx_port_r.
-- [ ] Paper: redraw Fig. 12 with L/A/V/D/R and the transitions above; §4.6 text.
+- [x] Paper: redraw Fig. 12 with L/A/V/D/R and the transitions above; §4.6 text.
 - [ ] Rerun failure / onesided / txhole scenarios after the fix; update figures and numbers.
+
+## Final review findings (2026-12-07, plan 4: docs/superpowers/plans/2026-12-08-review-fixes.md)
+- [x] C1 spec-faithful baseline NSCC-REPS+TO (UE 1.1 3.6.16.5: with trimming, avoid a timed-out EV
+      until routing reconverges, uncapped); §3.3/§4.6 restated.
+- [ ] C1 results: add NSCC-REPS+TO to every result and rewrite the claims from the new numbers.
+- [ ] I1 "5 us" -> never below 90% + measured detection latency (~20 us).
+- [ ] I2 gray-failure attribution (map + per-port scheduling vs quarantine; noq ablation run).
+- [x] I3 dead-port entries frozen (no aging), probes from frozen entries.
+- [x] I4 failure-domain inference + quarantine only with trimming; stated in §4.6.
+- [ ] I5 validation numbers from validation.txt; I6 run count; I7 "NSCC-REPS"; I8 uniform default.
+- [x] Minors in §4 text (no confirmation count, strict alternation, listing, avoid+skip, SHOULD,
+      dedicated tx-probe EVs, shared tau, credit cleared on DEAD), Table 1, Fig 1, §2.3 ack_req,
+      drops 9-23 us.
+- [ ] Minors depending on numbers: polarization "partly", incast ablations from the suite.
 
 ## Notes (2026-12-07)
 - Micro-incast experiment: implemented as the receive-port skew scenarios (one PDC, total =
