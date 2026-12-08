@@ -15,19 +15,35 @@ in the CCC and in one acknowledgement field.
 \subsection{Receive Port in Acknowledgements}
 \label{sec:design-ack}
 
-The receiver records the ingress port of each data packet and, when the
-packet triggers an ACK or NACK, returns that port in the acknowledgement,
-next to the EV it already echoes. We carry it in the extended congestion
-control ACK (ACK\_CCX), whose \texttt{ccx\_type} field exists so that the
-content of \texttt{ack\_ccx\_state} can be extended
-(\uespec{3.5.10.9}); a port index needs at most a few bits. For coalesced
-acknowledgements we follow the specification's rule for the EV and report
-the port of the triggering packet only.
+No UE~1.1 acknowledgement format carries the ingress port: neither the
+basic ACK, nor ACK\_CC, nor ACK\_CCX (\uespec{3.5.10.9}); NSCC requires
+ACK\_CC or ACK\_CCX, so ACK\_CCX support is not even mandatory today, and its
+defined types are \texttt{NSCC\_CSIG} and \texttt{RCCC\_CSIG}. \panscc{}
+adds the port in exactly two places. The receiver records the ingress port
+of each data packet; an ACK it triggers is sent as ACK\_CCX with a new
+\texttt{ccx\_type} whose 128-bit \texttt{ack\_ccx\_state} carries the NSCC
+fields (\texttt{rcvd\_bytes}, the window-penalty fields) and a few bits for
+the triggering packet's port, and a NACK, including the NACK for a trimmed
+packet, is sent as NACK\_CCX (\uespec{3.5.10.13}) with a new
+\texttt{nccx\_type} carrying the port of the NACKed packet. The basic ACK and
+ACK\_CC do not carry it; for two ports, the reserved \texttt{cc\_flags} bits
+of ACK\_CC would be a minimal alternative.
 
-The change is backward compatible. A sender that receives no port
-information from a peer treats the peer as single-port and behaves as the
-baseline. A receiver that is not dual-homed reports port~0 for every packet,
-which makes \panscc{} reduce to NSCC with one sub-window.
+A coalesced acknowledgement reports one port, that of its triggering
+packet, exactly as it reports one EV and one ECN mark. For the other PSNs it
+covers through the cumulative PSN or the SACK bitmap, the sender
+\emph{infers} the port from its own record of the EV each PSN was sent with
+and the learned map (\S\ref{sec:design-map}); the inference is exact while
+routing is stable and wrong while $\hat\rho$ is stale, until a triggering
+packet on that EV reports the new port. If exact per-PSN ports are wanted,
+the 128-bit state has room for a 64-bit port bitmap aligned with the SACK
+bitmap, or for two per-port byte counters. Both endpoints must support the
+new types, which UE~1.1 offers no negotiation for; we assume they are
+enabled by configuration. A sender that receives no port information from a
+peer treats the peer as single-port and behaves as the baseline, and a
+receiver that is not dual-homed reports port~0 for every packet, which makes
+\panscc{} reduce to NSCC with one sub-window. Our simulator does not model
+the encoding; every ACK and NACK simply carries the port.
 
 \subsection{EV-to-Receive-Port Map}
 \label{sec:design-map}
@@ -38,7 +54,10 @@ headers, so all PDCs from one FEP to the same FA see the same mapping, and a
 map learned by one PDC is immediately useful to the others. Each entry holds
 the learned port, the time it was last confirmed, and a confirmation count.
 
-An EV starts as unknown ($\bot$). Packets with unknown EVs are sent under the
+Entries age out: one not confirmed by an acknowledgement within
+\texttt{map\_ttl} (1\,ms by default) is treated as unknown, because a
+failure or a maintenance action during an idle period can change routing
+without losing a packet. An EV starts as unknown ($\bot$). Packets with unknown EVs are sent under the
 aggregate window (\S\ref{sec:design-subwin}). The first acknowledgement for
 such a packet assigns the EV to the reported port. On a new destination, the
 whole map is learned within the first window of packets, which is a single
@@ -70,14 +89,38 @@ still differ by the paths' delay variation. While a port is avoided after
 receive-port congestion (\S\ref{sec:design-attr}), the other port is
 preferred until the avoidance expires.
 
-\emph{Per-port acknowledgement requests.} UET receivers coalesce
-acknowledgements, and an ACK reports the EV, mark and RTT of its triggering
-packet only. With strict alternation and an ACK every four packets, every
-trigger would fall on the same receive port and the other sub-window would
-never receive a signal. \panscc{} therefore sets the \texttt{ack\_req}
-output of \texttt{GetSendParams} (\uespec{3.6.12}) on every fourth packet
-sent toward each receive port, and also whenever the sub-window's
-\texttt{NSCC.AckRequest()} asks for one (\uespec{3.6.13.5}).
+\emph{Acknowledgement requests.} UET receivers coalesce acknowledgements,
+by default one per \texttt{ACK\_Gen\_Trigger} = 16\,KB of data, about four
+packets, and an ACK reports the EV, mark, RTT and (with \panscc) port of
+its triggering packet only. Which packets trigger ACKs therefore decides
+what the sender learns. UE~1.1 gives the CCC this choice: the AR flag
+(\texttt{pds.flags.ar}) makes the receiver acknowledge a packet at once,
+and apart from the last packet of a PDC, ``the congestion control algorithm
+determines other conditions for setting'' it (\uespec{3.5.11.8.3}).
+Table~\ref{tab:ar} lists \panscc's conditions. Without the per-port rule,
+strict alternation and an ACK every four packets put every trigger on the
+same receive port and starve the other sub-window of signals. The rules
+need no wire or receiver change. Their cost is extra ACKs, which we measure
+in \S\ref{sec:eval-ar}; a receiver that coalesced per ingress port would
+make the per-port rule unnecessary at the price of a receiver change.
+
+\begin{table}[t]
+\centering
+\small
+\caption{When \panscc{} sets the AR flag.}
+\label{tab:ar}
+\begin{tabular}{@{}p{3.0cm}p{4.8cm}@{}}
+\toprule
+Condition & Purpose \\
+\midrule
+EV unknown or stale & learn or revalidate $\hat\rho(e)$ with the first packet \\
+Every \texttt{ar\_every}-th packet to each receive port (default 4) & RTT, ECN and liveness samples for every sub-window \\
+\texttt{NSCC.AckRequest()} (\uespec{3.6.13.5}) & window nearly full or below \texttt{ACK\_Gen\_Trigger} \\
+Probe & test a dead receive port, transmit port or path group \\
+Last packet of the PDC & required by \uespec{3.5.11.8.3} \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{lstlisting}[caption={\texttt{GetSendParams} in \panscc.},label={lst:gsp},float=t]
 GetSendParams(free_ports):
@@ -196,6 +239,36 @@ after recovery): the CCC resets the map for that destination and the delay
 state of both sub-windows, rather than trusting history that no longer
 applies.
 
+\emph{Failure-domain inference.} With trimming, congestion produces NACKs,
+so a timeout means that a packet vanished, almost always because of a
+failure. A single timeout does not say where; the pattern over many EVs
+does. \panscc{} groups EVs by their transmit and receive port,
+$(\tau(e),\hat\rho(e))$, four groups for two ports, and declares a group
+\emph{silent} when packets have been outstanding in it for
+\texttt{port\_dead\_rtts} RTTs without any ACK or NACK. Table~\ref{tab:fdi}
+maps silence patterns to failure domains. Requiring a whole group to be
+silent while other groups are acknowledged, and counting NACKs as proof that
+a path delivers, keeps congestion from looking like a failure, and capping
+the quarantine at a fraction of the EV space answers the specification's
+warning against removing too many EVs (\uespec{3.6.16.5}).
+
+\begin{table}[t]
+\centering
+\small
+\caption{Failure domains inferred from silent EV groups $(\tau,\rho)$.}
+\label{tab:fdi}
+\begin{tabular}{@{}p{2.9cm}p{2.0cm}p{2.9cm}@{}}
+\toprule
+Silent groups & Inferred domain & Action \\
+\midrule
+all with $\rho=r$ & receive port $r$ or its ToR & stop port $r$, keep its EVs, probe \\
+all with $\tau=k$ & own transmit port $k$ (undetected) & rebind EVs to the other port, probe $k$ \\
+one $(\tau,\rho)$ only & one path segment & exclude that group, probe \\
+scattered EVs & gray failure in the fabric & quarantine each EV for 64 RTTs, at most 25\% of EVs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \emph{Receive-port failure.} If all EVs of one receive port go
 unacknowledged for \texttt{port\_dead\_rtts} RTTs while the other port's EVs
 are acknowledged, the CCC declares the port dead. It stops scheduling the
@@ -210,9 +283,12 @@ bring the port back. This handles the window of \S\ref{sec:prob-c} in one
 step instead of one EV at a time, and also covers one-sided failures,
 because the decision depends only on what is acknowledged.
 
-\emph{Transmit-port failure.} A local port failure is reported by the NIC;
-the scheduler removes the port from \texttt{free\_port\_list} and the CCC
-rebinds $\tau$ for the affected EVs and resets their receive-port entries
-to unknown, since a new transmit port generally changes the receive port.
+\emph{Transmit-port failure.} A local port failure is normally reported by
+the NIC; the scheduler removes the port from \texttt{free\_port\_list}, and
+the CCC rebinds $\tau$ for the affected EVs and resets their receive-port
+entries to unknown, since a new transmit port generally changes the receive
+port. If the host does not notice, the inference above finds it. Rebound and
+aged EVs are relearned: one packet in every \texttt{unk\_every} (8) is sent
+on an unknown EV with AR set, under the aggregate window.
 
 \input{figs/fig12-drift-fsm}

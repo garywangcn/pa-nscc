@@ -16,13 +16,16 @@ congestion window that cannot see which receive port is congested. We propose
 control that needs one wire change: acknowledgements carry the ingress
 port. The sender learns an entropy-to-receive-port map per destination,
 runs one coupled congestion window per receive port, attributes every
-congestion signal to a port, and detects port failures as single events. In
-packet-level simulation of a Leaf-Spine fabric, \panscc{} recovers from a
-receive-port failure within 5\,$\mu$s regardless of BGP convergence, where
-NSCC with REPS needs 112--561\,$\mu$s, and keeps 219\,Gb/s under an
-undetected one-sided fault, against 67\,Gb/s. It shares a congested
-receive port fairly with single-path traffic, which one-window spraying
-starves, and matches NSCC in steady state. It does not help under hash
-polarization, and it raises the p99 completion time of short bursts into a
-shared port by up to 36\%.
+congestion signal to a port, and infers the failure domain (a receive
+port, a transmit port, or a set of paths) from where timeouts of many
+entropy values concentrate, instead of retiring them one at a time. In
+packet-level simulation of a Leaf-Spine fabric, \panscc{} keeps sending at
+the remaining port's 200\,Gb/s within 5\,$\mu$s of a receive-port failure,
+for however long routing takes to converge, where NSCC with REPS sends
+31--145\,Gb/s until convergence; it keeps 196--201\,Gb/s under undetected
+soft failures in either direction, against 20--39\,Gb/s, and 399 instead of
+226\,Gb/s when 90\% of the entropy values hash to one receive port. It
+shares a congested receive port fairly with single-path traffic and matches
+NSCC in steady state; its coupled per-port windows cost up to a third more
+p99 completion time for short bursts into a shared port.
 \end{abstract}

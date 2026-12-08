@@ -32,4 +32,6 @@ all EVs of one receive port stop being acknowledged.
 We model the parts of the transport that affect congestion control, not the
 full semantic sublayer. We have not evaluated three-tier fabrics, hosts with
 more than two ports, or interaction with RCCC. The burst-completion penalty
-of \panscc{} (\S\ref{sec:eval-shared}) is not yet explained.
+of \panscc{} (\S\ref{sec:eval-shared}) comes from coupling its per-port
+windows, and we have not found a coupling that removes it without giving up
+fairness.

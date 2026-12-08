@@ -1,0 +1,19 @@
+# Gray failure: one Spine->ToR link toward the receiver's ToR-B drops a
+# fraction of packets; routing never reacts.
+duration_us = 2000
+sample_interval_us = 5
+[topo]
+tor_pairs = 4
+spines = 8
+hosts_per_pair = 4
+[workload]
+kind = "pair"
+pair_src = 0
+pair_dst = 4
+flow_bytes = 1073741824
+[[failure]]
+t_us = 200
+kind = "spine_gray"
+spine = 0
+tor = 3
+drop_frac = 0.1

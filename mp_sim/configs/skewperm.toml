@@ -1,0 +1,7 @@
+# Receive-port skew on the full fabric (permutation traffic).
+duration_us = 1000
+sample_interval_us = 20
+[workload]
+kind = "permutation"
+flow_bytes = 1073741824
+start_jitter_us = 2

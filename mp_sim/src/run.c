@@ -245,7 +245,7 @@ static void write_summary(struct run *R, struct run_result *res)
 
 	snprintf(path, sizeof(path), "%s/summary.csv", R->c.out_dir);
 	f = fopen(path, "w");
-	fprintf(f, "pdc,tag,src,dst,bytes,start_ps,end_ps,fct_ps,goodput_gbps,rcvd_bytes,retx,done,scheme\n");
+	fprintf(f, "pdc,tag,src,dst,bytes,start_ps,end_ps,fct_ps,goodput_gbps,rcvd_bytes,retx,done,scheme,acks\n");
 	for (int i = 0; i < n; i++) {
 		struct pdc *p = transport_pdc(R->tr, i);
 		bool d = pdc_done(p);
@@ -253,13 +253,14 @@ static void write_summary(struct run *R, struct run_result *res)
 		simtime_t dur = end > pdc_start(p) ? end - pdc_start(p) : 1;
 		uint8_t tag = i < R->ntag ? R->tag[i] : TAG_FLOW;
 
-		fprintf(f, "%d,%s,%d,%d,%llu,%llu,%llu,%llu,%.3f,%llu,%llu,%d,%s\n", i,
+		fprintf(f, "%d,%s,%d,%d,%llu,%llu,%llu,%llu,%.3f,%llu,%llu,%d,%s,%llu\n", i,
 			tag == TAG_BURST ? "burst" : tag == TAG_BG ? "bg" : "flow", pdc_src(p), pdc_dst(p),
 			(unsigned long long)pdc_bytes(p), (unsigned long long)pdc_start(p),
 			(unsigned long long)(d ? pdc_end(p) : 0), (unsigned long long)(d ? dur : 0),
 			(double)pdc_rcvd_bytes(p) * 8 / PS_TO_S(dur) / 1e9,
 			(unsigned long long)pdc_rcvd_bytes(p), (unsigned long long)pdc_retx(p), d,
-			scheme_name(pdc_scheme(p)));
+			scheme_name(pdc_scheme(p)),
+			(unsigned long long)(pdc_acks_rx_port(p, 0) + pdc_acks_rx_port(p, 1)));
 		res->pdcs++;
 		res->pdcs_done += d;
 		if (tag == TAG_BURST) {
@@ -281,6 +282,16 @@ static void write_meta(struct run *R, const struct run_result *res)
 	fprintf(f, "scheme,%s\nseed,%llu\nhosts,%d\nport_gbps,%.1f\nbase_rtt_ps,%llu\nplane_bdp,%.0f\n",
 		scheme_name(R->c.scheme), (unsigned long long)R->c.seed, topo_hosts(R->t), R->c.port_gbps,
 		(unsigned long long)topo_base_rtt(R->t), topo_plane_bdp(R->t));
+	{
+		uint64_t trims = 0, marks = 0;
+		for (int h = 0; h < topo_hosts(R->t); h++)
+			for (int k = 0; k < 2; k++) {
+				struct link *l = topo_tor_down_link(R->t, h, k);
+				trims += l->trims;
+				marks += l->marks;
+			}
+		fprintf(f, "rx_trims,%llu\nrx_marks,%llu\n", (unsigned long long)trims, (unsigned long long)marks);
+	}
 	fprintf(f, "duration_ps,%llu\nevents,%llu\ndrops,%llu\npdcs,%d\npdcs_done,%d\n",
 		(unsigned long long)R->c.duration, (unsigned long long)res->events,
 		(unsigned long long)res->drops, res->pdcs, res->pdcs_done);

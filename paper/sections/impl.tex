@@ -64,13 +64,17 @@ under a simulated-time shim.
 given times. Separate parameters control when the host detects a link
 failure (LACP), when the ToR detects it, when the ToR withdraws the /32
 route (ARP aging), and how long BGP takes to update the Spines; one-sided
-failures set one of the detection times to infinity. Between route
+failures set one of the detection times to infinity. Two further fault
+kinds are never detected and never change routing: a gray failure, in which
+one Spine$\rightarrow$ToR link drops a given fraction of packets, and a
+black hole in a host's transmit direction. A topology parameter skews the
+Spine's choice of receive ToR to model partially correlated hashing. Between route
 withdrawal and BGP convergence, a ToR that no longer reaches a host either
 detours the host's packets back through a Spine to the host's other ToR or
 drops them; the choice is a parameter. We sweep these
 parameters instead of fixing them to measured values.
 
-\emph{Validation.} 57 unit and scenario tests cover event ordering, hashing,
+\emph{Validation.} 68 unit and scenario tests cover event ordering, hashing,
 routing, queues, each NSCC function against hand-computed values from the
 specification, the transport, and each \panscc{} mechanism. Repeated runs
 with the same seed produce byte-identical output. Eight NSCC-REPS senders

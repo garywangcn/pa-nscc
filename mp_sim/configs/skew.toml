@@ -1,0 +1,14 @@
+# Receive-port skew (partial polarization): one sender's two ports to one
+# receiver, total offered = receiver capacity; sweep topo.rx_skew.
+duration_us = 2000
+sample_interval_us = 1
+[topo]
+tor_pairs = 4
+spines = 8
+hosts_per_pair = 4
+rx_skew = 0.5
+[workload]
+kind = "pair"
+pair_src = 0
+pair_dst = 4
+flow_bytes = 1073741824

@@ -1,0 +1,34 @@
+% Hash polarization between the ToR and Spine stages.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  sw/.style={draw, rounded corners=1pt, minimum width=6.5mm, minimum height=4mm, fill=gray!10, inner sep=1pt},
+  host/.style={draw, minimum width=13mm, minimum height=4.5mm, fill=blue!6},
+  used/.style={-, thick, blue!60},
+  idle/.style={-, densely dotted, gray!60}
+]
+  \foreach \i in {0,...,7} \node[sw] (s\i) at (\i*0.85,2.2) {S\i};
+  \node[sw] (ta) at (0.9,1.0) {ToR-A};
+  \node[sw] (tb) at (2.1,1.0) {ToR-B};
+  \node[sw] (tc) at (4.4,1.0) {ToR-C};
+  \node[sw] (td) at (5.6,1.0) {ToR-D};
+  \foreach \i in {0,...,7} { \draw[gray!40] (ta.north) -- (s\i.south); \draw[gray!40] (tb.north) -- (s\i.south); }
+  \foreach \i in {0,2,4,6} { \draw[used] (s\i.south) -- (tc.north); \draw[idle] (s\i.south) -- (td.north); }
+  \foreach \i in {1,3,5,7} { \draw[used] (s\i.south) -- (td.north); \draw[idle] (s\i.south) -- (tc.north); }
+  \node[host] (h1) at (1.5,0) {server 1};
+  \node[host] (h2) at (5.0,0) {server 2};
+  \draw (h1.north west) ++(0.25,0) -- (ta.south); \draw (h1.north east) ++(-0.25,0) -- (tb.south);
+  \draw (h2.north west) ++(0.25,0) -- (tc.south); \draw (h2.north east) ++(-0.25,0) -- (td.south);
+  \node[font=\tiny, align=left, anchor=west] at (-0.3,2.75)
+    {ToR picks $s = h \bmod 8$, Spine picks the next ToR with $h \bmod 2 = s \bmod 2$ (same $h$)};
+  \node[font=\tiny, align=center] at (5.0,-0.55)
+    {solid: used \quad dotted: never used (half the Spine$\rightarrow$ToR links)};
+\end{tikzpicture}
+\caption{Full hash polarization: with the same hash value at the ToR and the
+Spine stage, even Spines reach only ToR-C and odd Spines only ToR-D, so half
+of the Spine$\rightarrow$ToR links carry no traffic and no EV can reach them
+(capacity loss). With partial correlation, the links stay in use but the
+EV-to-receive-port map is skewed, e.g.\ 75/25 (receive-port skew).}
+\label{fig:polarization}
+\end{figure}

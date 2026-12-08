@@ -72,12 +72,38 @@ the two ToR ports facing the same NIC carried loads differing by
 3$\times$ in a production training job~\cite[\S6.1]{qian2024hpn}. That
 traffic used few flows; a sprayed PDC has far more entropy, but it still
 relies on the two hash stages being independent, which the sender cannot
-check.
+check. Polarization does two different kinds of harm
+(Figure~\ref{fig:polarization}). If the stages are fully correlated, every
+EV that reaches a given Spine leaves it toward the same ToR, so half of the
+Spine$\rightarrow$ToR links carry no traffic: capacity is lost, and no
+choice of EV can reach the idle links. If they are partially correlated,
+all links stay in use but $\rho$ is skewed, e.g.\ 75\% of the EVs reach
+port~0, and a sender that spreads its packets evenly over EVs loads the two
+receive ports 3:1. The first needs independent hashing per tier, a switch
+configuration matter; the second is what a sender that knows $\rho$ can
+undo. We do not try to remove polarization, only the receive-port skew it
+causes.
 
-\emph{Micro-incast across senders.} Each sender can at best balance its own
-traffic. The sum of several senders' traffic at $R$ can still concentrate on
-one port for short periods, so one port's ToR queue builds while the other
-port is idle. Only the receiver sees this sum.
+\input{figs/fig-polarization}
+
+\emph{Micro-incast at a receive port.} Even when the total load toward $R$
+does not exceed its capacity, the packets of one short interval can
+concentrate on one receive port. Suppose $S$'s port~0 and port~1 both send
+at 200\,Gb/s and both streams reach Spine~1, which forwards them to ToR-C.
+The Spine$\rightarrow$ToR-C link (400\,Gb/s) carries them without
+congestion, but the ToR-C$\rightarrow R$ port~0 link (200\,Gb/s) receives
+400\,Gb/s: a 2:1 overload, while port~1 is idle. The same happens when
+several senders' packets coincide on one port; each sender can at best
+balance its own traffic, and only the receiver sees the sum. With the
+thresholds of \uespec{3.6.17} (Plane\_BDP $\approx$ 113\,KB at
+200\,Gb/s and a 4.5\,$\mu$s base RTT), a 2:1 overload grows the queue by
+about 25\,KB per microsecond: ECN marking starts after about 0.9\,$\mu$s,
+every packet is marked after 3.6\,$\mu$s, and trimming starts after
+4.5\,$\mu$s, about one RTT; without trimming, drops start after about
+23\,$\mu$s. The buffer absorbs only overloads shorter than about a
+microsecond. Longer ones add queueing delay and ECN marks, to which NSCC
+reacts one RTT later, and then trims and retransmissions, so receive-port
+imbalance has a cost even when the total load fits.
 
 \input{figs/fig6a-ev-hash}
 \datafig{imbalanceN}{Receive-port imbalance $|n_0-n_1|/(n_0+n_1)$ of one
@@ -100,7 +126,11 @@ detour-or-drop behavior, as parameters, because they depend on timers and
 routing configuration that differ between deployments.
 
 UE~1.1 lets a CCC stop using EVs that keep timing out, so that it can route
-around failures before the routing protocol does (\uespec{3.6.16.5}). This
+around failures before the routing protocol does (\uespec{3.6.16.5}),
+which matters because BGP convergence after a failure takes on the order of
+a second in practice, and soft failures, in which a switch drops packets in
+its data plane while its routing protocol stays healthy, are never repaired
+by routing at all~\cite{grayfailure}. This
 mechanism works one EV at a time: the CCC learns about each failed EV only
 after that EV's own packets time out or are inferred lost. Here the failure
 has a structure the CCC cannot see, since every EV with $\rho(e)=1$ fails
@@ -108,11 +138,20 @@ together, and could be handled in one step if the CCC knew $\rho$. The
 specification also warns against removing too many EVs at once, a guard that
 slows recovery exactly when half of the space fails.
 
-Two further cases make this worse. In a \emph{one-sided} failure, the ToR
-has detected the failure but the host has not, or the reverse, so traffic
-in one direction is dropped while the other direction works. ACKs may then
-still arrive for some EVs and not for others. A \emph{remap} after recovery
-(\S\ref{sec:prob-a}) silently changes $\rho$ or the transmit mapping again.
+Several cases make this worse. In a \emph{one-sided} failure, the ToR has
+detected the failure but the host has not, or the reverse, so traffic in one
+direction is dropped while the other works. If the sender's own transmit
+port is the broken direction and the host does not notice, every EV bound
+to that port fails, across both receive ports, so the failure does not even
+line up with $\rho$. A \emph{gray} failure inside the fabric drops only a
+fraction of the packets on one Spine$\rightarrow$ToR link, so a scattered
+subset of EVs fails. A \emph{remap} after recovery (\S\ref{sec:prob-a})
+silently changes $\rho$ or the transmit mapping, and if it happens while the
+PDC is idle, no packet is lost and nothing reveals it until traffic
+resumes. What these cases share is that the information needed to locate
+the failure is spread over many EVs: no single timeout tells the sender
+whether a receive port, a transmit port, one path segment, or one link is at
+fault.
 
 \input{figs/fig7-failure-timeline}
 
@@ -167,11 +206,11 @@ pin a queue pair. With fair sharing, port~1 gives each flow 100\,Gb/s and
 the PDC should reach $c_0+c_1=300$\,Gb/s. Figure~\ref{fig:motiv} shows that
 NSCC with oblivious spraying or REPS instead reaches 363--372\,Gb/s by
 leaving the single-path flow only 20--36\,Gb/s, and PA-MAP, which balances
-the PDC's packets exactly but keeps one window, leaves it 5\,Gb/s. Disabling
+the PDC's packets exactly but keeps one window, leaves it 6\,Gb/s. Disabling
 the 50\% saturation rule does not change NSCC-REPS (363\,Gb/s either way).
 A sprayed PDC on a dual-homed receiver is thus not throttled by the busier
 port, as one might expect, but starves whatever else uses that port.
-\panscc{} reaches 297\,Gb/s and leaves the competitor 102\,Gb/s, close to
+\panscc{} reaches 288\,Gb/s and leaves the competitor 111\,Gb/s, close to
 the fair allocation.
 
 \datafig{motiv}{One long PDC to a receiver whose port~1 is shared with a

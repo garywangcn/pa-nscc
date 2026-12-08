@@ -1,22 +1,22 @@
-# Fig. onesided: soft fault, neither the host nor the ToR detects it (ARP-aging case swept).
-duration_us = 2000
+# One-sided soft fault on the receiver port-1 link: never detected (ARP-aging case swept).
+duration_us = 3000
 sample_interval_us = 5
 [topo]
-tor_pairs = 4
-spines = 8
-hosts_per_pair = 4
+tor_pairs = 2
+spines = 4
+hosts_per_pair = 2
 [workload]
 kind = "pair"
 pair_src = 0
-pair_dst = 4
+pair_dst = 2
 flow_bytes = 1073741824
 [[failure]]
-t_us = 200
+t_us = 1000
 kind = "host_link"
-host = 4
+host = 2
 port = 1
 detect_host_us = -1
 detect_tor_us = -1
 withdraw_us = 0
-bgp_us = 100
+bgp_us = 1000
 mode = "drop"

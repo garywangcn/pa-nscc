@@ -1,0 +1,7 @@
+# Sensitivity to the per-receive-port ACK-request interval.
+duration_us = 1000
+sample_interval_us = 20
+[workload]
+kind = "permutation"
+flow_bytes = 1073741824
+start_jitter_us = 2

@@ -62,19 +62,26 @@ extension of NSCC that needs a single wire change: the receiver returns the
 ingress port of the packet that triggered an acknowledgement. From this, the
 sender learns an EV-to-receive-port map shared by all PDCs to the same
 destination, keeps one NSCC sub-window per receive port with coupled
-increase, attributes every congestion signal to a receive port, and detects
-port failures and remapping from changes in the map.
+increase, attributes every congestion signal to a receive port, and infers
+the failure domain (a receive port, its own transmit port, one path
+segment, or scattered links) from where the timeouts of many EVs
+concentrate. With trimming, congestion is reported by NACKs, so timeouts
+come almost only from failures and form a clean signal.
 
 \textbf{Evaluation (\S\ref{sec:impl},~\S\ref{sec:eval}).} We implement a
 deterministic packet-level simulator, \texttt{mp\_sim}, with a two-tier
 Leaf-Spine fabric and dual-homed hosts, and implement NSCC directly from the
 UE~1.1 pseudocode so that baselines and \panscc{} share one code base.
-\panscc{} recovers from a receive-port failure within 5\,$\mu$s instead of
-waiting 112--561\,$\mu$s for BGP, sustains 219 instead of 67\,Gb/s under an
-undetected one-sided fault, and leaves a single-path flow on a shared
-receive port its fair share instead of starving it. It matches NSCC in
-steady state, does not help under hash polarization, and raises the p99
-completion time of short bursts into a shared port by up to 36\%. Building
+\panscc{} keeps sending at the remaining port's capacity within
+5\,$\mu$s of a receive-port failure, however long BGP takes to converge
+(the baselines send 31--145\,Gb/s until it does), keeps 196--201\,Gb/s under
+undetected soft failures in either direction (against 20--39\,Gb/s),
+removes the cost of receive-port skew (399 instead of 226\,Gb/s at 90/10),
+and leaves a single-path flow on a shared receive port its fair share
+instead of starving it. It matches NSCC in steady state; it does not remove
+the capacity lost to fully correlated hashing, and its coupled per-port
+windows raise the p99 completion time of short bursts into a shared port.
+Building
 the simulator also exposed two practical requirements for multi-port
 operation: per-port acknowledgement requests, and coupled increases that
 treat each sub-window as a whole CCC (\S\ref{sec:design-subwin}).
