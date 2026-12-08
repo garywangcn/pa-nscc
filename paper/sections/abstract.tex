@@ -19,13 +19,17 @@ runs one coupled congestion window per receive port, attributes every
 congestion signal to a port, and infers the failure domain (a receive
 port, a transmit port, or a set of paths) from where timeouts of many
 entropy values concentrate, instead of retiring them one at a time. In
-packet-level simulation of a Leaf-Spine fabric, \panscc{} keeps sending at
-the remaining port's 200\,Gb/s within 5\,$\mu$s of a receive-port failure,
-for however long routing takes to converge, where NSCC with REPS sends
-31--145\,Gb/s until convergence; it keeps 196--201\,Gb/s under undetected
-soft failures in either direction, against 20--39\,Gb/s, and 399 instead of
-226\,Gb/s when 90\% of the entropy values hash to one receive port. It
-shares a congested receive port fairly with single-path traffic and matches
-NSCC in steady state; its coupled per-port windows cost up to a third more
-p99 completion time for short bursts into a shared port.
+packet-level simulation of a Leaf-Spine fabric, we compare it with NSCC
+using the timeout-based entropy retirement that the specification suggests.
+The largest gain is under receive-port skew: when 90\% of the entropy
+values hash to one receive port, \panscc{} sends 399 instead of 226\,Gb/s.
+Under failures the gain is smaller but consistent: after a receive-port
+failure \panscc{} never drops below 195\,Gb/s while the baseline dips to
+20\,Gb/s for about 200\,$\mu$s, and under undetected black holes it reaches
+196--201 instead of 166--188\,Gb/s; under gray failures the baseline's
+long retirement does slightly better. Per-port windows leave a single-path
+flow on a shared receive port 66--111\,Gb/s of its fair 100 instead of
+36, depending on the coupling rule, at a cost of up to 28\% higher p99
+completion time for short bursts into that port; in steady state \panscc{}
+matches NSCC.
 \end{abstract}

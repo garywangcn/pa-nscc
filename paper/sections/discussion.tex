@@ -31,7 +31,9 @@ all EVs of one receive port stop being acknowledged.
 \emph{Limitations.} Our results come from simulation of a two-tier fabric.
 We model the parts of the transport that affect congestion control, not the
 full semantic sublayer. We have not evaluated three-tier fabrics, hosts with
-more than two ports, or interaction with RCCC. The burst-completion penalty
-of \panscc{} (\S\ref{sec:eval-shared}) comes from coupling its per-port
-windows, and we have not found a coupling that removes it without giving up
-fairness.
+more than two ports, or interaction with RCCC. Failure-domain inference
+requires trimming; without it, congestion drops look like failures and the
+inference is disabled (\S\ref{sec:design-fail}). The burst-completion
+penalty of \panscc{} (\S\ref{sec:eval-shared}) comes from its per-port
+windows, and no coupling rule we tried is best for fairness in the core, at
+a shared receive port and for burst tails at once.

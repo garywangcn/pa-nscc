@@ -90,6 +90,10 @@ def fig_motiv():
         note(f"motiv.{s}.bg", f"{v['competitor'][s]:.0f}")
     sat1 = mean_ci([gp(summary(d), "burst") for d in runs("motiv", "nscc-reps", "sat1.0")])[0]
     note("motiv.nscc-reps.sat1.0.pdc", f"{sat1:.0f}")
+    for c in ["lia", "none"]:
+        for k, tag in [("pdc", "burst"), ("bg", "bg")]:
+            x = mean_ci([gp(summary(d), tag) for d in runs("motiv", "pa-nscc", f"sat0.5-{c}")])[0]
+            note(f"motiv.pa-nscc-{c}.{k}", f"{x:.0f}")
     bars(ax, ["PDC", "competitor"], ss, v, e, "goodput (Gb/s)")
     ax.set_xticklabels(["sprayed PDC", "single-path flow on rx port 1"])
     ax.axhline(300, color="k", ls="--", lw=0.7)

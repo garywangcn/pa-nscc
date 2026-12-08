@@ -29,6 +29,7 @@ SP="nscc-obl nscc-reps nscc-reps-to pa-map pa-nscc oracle"
 job imbalanceN "nscc-obl nscc-reps pa-nscc" base
 job motiv "$SP" sat0.5
 job motiv "nscc-reps" sat1.0 --set lb.sat_frac=1.01
+for c in lia none; do job motiv "pa-nscc" sat0.5-$c --set pa.coupling=$c; done
 job steady "$ALL" base
 for m in 2 4 8 16; do
 	job incast "$ALL" M$m --set workload.incast_senders=$m

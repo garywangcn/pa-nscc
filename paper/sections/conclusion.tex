@@ -8,11 +8,14 @@ chosen by Spine hashing, invisible to the sender, and behind slow failure
 recovery and a single NSCC window that cannot see which port is congested.
 \panscc{} returns the receive port in acknowledgements, learns an EV-to-port
 map per destination, and runs a coupled NSCC sub-window per receive port. In
-simulation it handles receive-port failures, undetected soft failures in
-either direction and gray failures within microseconds instead of waiting
-for routing, removes the cost of receive-port skew from partially
-correlated hashing, and shares a congested port fairly with other traffic.
-Its cost is a higher tail completion time for short bursts into a shared
-port, caused by the conservative coupling of its per-port windows; finding
-a coupling that keeps fairness without that cost is future work. We hope the specification changes we propose help
+simulation, its clearest benefit is removing the cost of receive-port skew
+from partially correlated hashing. Against NSCC with the specification's
+timeout-based EV retirement, its failure-domain inference removes the dip
+right after a receive-port failure and recovers more of the capacity under
+undetected black holes, but the gain is tens of Gb/s, not a different
+regime, and long retirement handles gray failures slightly better. Per-port
+windows move a shared receive port toward a fair allocation; how far, and
+how much tail completion time short bursts pay for it, depends on the
+coupling rule, and a coupling that is fair both in the core and at a shared
+port is future work. We hope the specification changes we propose help
 multi-port hosts work well with UET.

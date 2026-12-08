@@ -129,15 +129,15 @@
 - [ ] Final independent review of the simulator (plan 2) and the updated paper text.
 
 ## ACK_CCX / NACK_CCX overhead (raised 2026-12-07)
-- [ ] §6.5: besides ACK count (+40%: 0.306 -> 0.427 ACK/pkt), report the per-ACK size increase
+- [x] §6.5: besides ACK count (+40%: 0.306 -> 0.427 ACK/pkt), report the per-ACK size increase
       ACK_CC (12+16 B) -> ACK_CCX (12+24 B), ~+8 B/ACK: reverse bytes ~0.47% -> ~0.73% of data
       (64 B wire ACK assumed).
-- [ ] Report NACK (= trim) counts: steady state negligible (PA-NSCC 0, NSCC-REPS 0.0001/pkt);
+- [x] Report NACK (= trim) counts: steady state negligible (PA-NSCC 0, NSCC-REPS 0.0001/pkt);
       incast M=8 with shared port PA-NSCC 0.103 vs NSCC-REPS 0.060 NACK/pkt (+70%), same cause
       as the burst-FCT cost (coupled per-port sub-windows).
 - [ ] Optionally model ACK sizes per format in mp_sim (ACK_CC vs ACK_CCX, NACK vs NACK_CCX) and
       rerun the affected scenarios.
-- [ ] Note rx_trims counts trims at ToR->host ports only.
+- [x] Note rx_trims counts trims at ToR->host ports only.
 
 ## Receive-port state machine (raised 2026-12-07)
 States per (PDC, rx port r): L learning -> A alive <-> V avoid (1 RTT congestion) ;
@@ -156,21 +156,21 @@ R -> A when EVs report rx_port = r again and fresh mapped(r) >= 8 ; any -> L on 
 - [x] Tests: test_rx_dead_to_routed_after_convergence (no probes, no learning storm),
       test_routed_to_alive_on_restore, test_dead_exit_requires_rx_port_r.
 - [x] Paper: redraw Fig. 12 with L/A/V/D/R and the transitions above; §4.6 text.
-- [ ] Rerun failure / onesided / txhole scenarios after the fix; update figures and numbers.
+- [x] Rerun failure / onesided / txhole scenarios after the fix; update figures and numbers.
 
 ## Final review findings (2026-12-07, plan 4: docs/superpowers/plans/2026-12-08-review-fixes.md)
 - [x] C1 spec-faithful baseline NSCC-REPS+TO (UE 1.1 3.6.16.5: with trimming, avoid a timed-out EV
       until routing reconverges, uncapped); §3.3/§4.6 restated.
-- [ ] C1 results: add NSCC-REPS+TO to every result and rewrite the claims from the new numbers.
-- [ ] I1 "5 us" -> never below 90% + measured detection latency (~20 us).
-- [ ] I2 gray-failure attribution (map + per-port scheduling vs quarantine; noq ablation run).
+- [x] C1 results: add NSCC-REPS+TO to every result and rewrite the claims from the new numbers.
+- [x] I1 "5 us" -> never below 90% + measured detection latency (~20 us).
+- [x] I2 gray-failure attribution (map + per-port scheduling vs quarantine; noq ablation run).
 - [x] I3 dead-port entries frozen (no aging), probes from frozen entries.
 - [x] I4 failure-domain inference + quarantine only with trimming; stated in §4.6.
-- [ ] I5 validation numbers from validation.txt; I6 run count; I7 "NSCC-REPS"; I8 uniform default.
+- [x] I5 validation numbers from validation.txt; I6 run count; I7 "NSCC-REPS"; I8 uniform default.
 - [x] Minors in §4 text (no confirmation count, strict alternation, listing, avoid+skip, SHOULD,
       dedicated tx-probe EVs, shared tau, credit cleared on DEAD), Table 1, Fig 1, §2.3 ack_req,
       drops 9-23 us.
-- [ ] Minors depending on numbers: polarization "partly", incast ablations from the suite.
+- [x] Minors depending on numbers: polarization "partly", incast ablations from the suite.
 
 ## Notes (2026-12-07)
 - Micro-incast experiment: implemented as the receive-port skew scenarios (one PDC, total =

@@ -2,18 +2,23 @@
 \label{sec:eval}
 
 We compare the schemes in Table~\ref{tab:schemes}. All use the same NSCC
-implementation, the same transport and the same fabric. NSCC-OBL and
-NSCC-REPS are our names for the two load-balancing modes UE~1.1 permits with
-NSCC (\uespec{3.6.12}): NSCC with oblivious spraying, which walks the EV
-space in a pseudo-random full-cycle order without feedback
-(\uespec{3.6.16.3}), and NSCC with REPS-style path-aware spraying, which
-reuses the EVs of unmarked ACKs, skips marked EVs for one RTT, and stops
-skipping once half of the EVs are marked (\uespec{3.6.16.4},~\cite{reps}).
-Where the specification leaves a choice we bind $\tau(e)=e \bmod 2$, keep an
-eight-entry recycling ring, and infer loss from SACK with a three-RTT
-reordering window. Every data point is
-the mean over five seeds with 95\% confidence intervals; in total the suite
-has 455 runs. Unless stated otherwise, \panscc{} uses linked (LIA) coupling.
+implementation, the same transport and the same fabric. NSCC-OBL,
+NSCC-REPS and NSCC-REPS+TO are our names for load-balancing modes that
+UE~1.1 permits with NSCC (\uespec{3.6.12}): NSCC with oblivious spraying,
+which walks the EV space in a pseudo-random full-cycle order without
+feedback (\uespec{3.6.16.3}); NSCC with REPS-style path-aware spraying,
+which reuses the EVs of unmarked ACKs, skips marked or lost EVs for one RTT,
+and stops skipping once half of the EVs are marked (\uespec{3.6.16.4},~\cite{reps});
+and NSCC-REPS plus the timeout handling that \uespec{3.6.16.5} suggests
+when trimming is enabled, which avoids an EV that timed out or was inferred
+lost for a period long enough for routing to reconverge (1\,s) without a cap
+on the number of avoided EVs. NSCC-REPS+TO is the strongest
+specification-based baseline for failures, and we compare against it
+throughout. Where the specification leaves a choice we bind
+$\tau(e)=e \bmod 2$, keep an eight-entry recycling ring, and infer loss from
+SACK with a three-RTT reordering window. Every data point is the mean over
+five seeds with 95\% confidence intervals; the suite has 915 runs. Unless
+stated otherwise, \panscc{} uses uniform coupling (\S\ref{sec:eval-fair}).
 
 \begin{table}[t]
 \centering
@@ -27,6 +32,7 @@ Scheme & Description \\
 ROCELAG & One port and one EV per PDC; models per-QP pinning \\
 NSCC-OBL & NSCC, oblivious spraying, $\tau(e)=e \bmod 2$ \\
 NSCC-REPS & NSCC, REPS path-aware spraying, $\tau(e)=e \bmod 2$ \\
+NSCC-REPS+TO & NSCC-REPS; EVs that time out are avoided for 1\,s (\uespec{3.6.16.5}) \\
 PA-MAP & NSCC-REPS plus the receive-port map and alternating scheduling
   only (\S\ref{sec:design-ack}--\S\ref{sec:design-sched}) \\
 \panscc & Full design (\S\ref{sec:design}) \\
@@ -39,23 +45,31 @@ ORACLE & \panscc{} with the true receive-port map and the instantaneous
 \subsection{Failures}
 \label{sec:eval-fail}
 
-Surviving a port or ToR failure is the reason for dual-homed access, and
-this is where \panscc{} differs most from the baselines. The fabric's
-routing protocol needs on the order of a second to converge, and soft
-failures are never repaired by routing, so we measure how much a PDC can
-send while routing has not caught up.
+Surviving a port or ToR failure is the reason for dual-homed access. The
+fabric's routing protocol needs on the order of a second to converge, and
+soft failures are never repaired by routing, so we measure how much a PDC
+can send while routing has not caught up.
 
 \emph{Hard link failure.} A long PDC sends at about 390\,Gb/s when the link
 to its receiver's port~1 fails at 1\,ms. Both ends detect the failure after
 10\,$\mu$s; BGP converges 1\,ms, 10\,ms, 100\,ms or 1\,s later
 (Figure~\ref{fig:eval-fail}). Until routing converges, about half of the
-baselines' EVs still hash to the failed port, and REPS retires them only one
-at a time and only for one RTT, so their goodput until convergence is
-9--35\,Gb/s for NSCC-OBL and 31--145\,Gb/s for NSCC-REPS; PA-MAP, which has
-the map but no failure logic, falls to 3--9\,Gb/s. \panscc{} declares the
-receive port dead within 5\,$\mu$s of the failure and sends 200\,Gb/s, the
-capacity of the remaining port, for the whole convergence period, whatever
-its length.
+EVs still hash to the failed port. NSCC-OBL and NSCC-REPS avoid them for at
+most one RTT and send 9--35 and 31--145\,Gb/s until convergence; PA-MAP,
+which has the map but no failure logic, sends 3--9\,Gb/s. NSCC-REPS+TO
+retires each EV after its first timeout and stops using it: its goodput
+drops to 20\,Gb/s, recovers to 90\% of the remaining port's capacity
+223\,$\mu$s after the failure, and averages 176, 198, 200 and
+200\,Gb/s for the four convergence times. \panscc{} declares the receive
+port dead 20.7\,$\mu$s after the failure; because it stops scheduling the
+port as soon as its sub-window's ACKs stop, the 5\,$\mu$s goodput samples
+never fall below 195\,Gb/s, and it averages 200--201\,Gb/s. With
+the specification's timeout rule applied, the gain of inferring the
+failure domain is thus the first few hundred microseconds after a failure,
+not the convergence period: about 25\,Gb/s on average when BGP converges
+after 1\,ms, and nothing measurable when it takes 100\,ms or more. After
+convergence, the first probe or ACK that reports a dead port's EV on the
+other port moves the port to the routed-away state, and probing stops.
 
 \datafig{fail}{Hard failure of the link to receive port~1. Left: goodput
 around the failure (BGP converges after 1\,ms). Right: mean goodput between
@@ -64,14 +78,14 @@ the failure and BGP convergence, for convergence times of 1\,ms to
 
 \emph{Soft failures.} When the link to receive port~1 silently stops
 forwarding and nothing detects it, routing never removes the port.
-NSCC-REPS reaches 33\,Gb/s and PA-MAP 6\,Gb/s, while \panscc{} reaches
-201\,Gb/s; if the ToR detects the fault only after 10\,ms, the numbers are
-39, 5 and 201\,Gb/s (Figure~\ref{fig:eval-onesided}). An undetected black
-hole in the sender's own transmit direction on port~1 hits EVs on both
-receive ports, so a receive-port rule alone cannot see it. The baselines
-reach 8--20\,Gb/s; \panscc{} infers that every EV bound to transmit port~1
-has gone silent, rebinds them, and reaches 196\,Gb/s
-(Figure~\ref{fig:eval-txhole}).
+NSCC-REPS reaches 33\,Gb/s and PA-MAP 6\,Gb/s, NSCC-REPS+TO 188\,Gb/s and
+\panscc{} 201\,Gb/s; if the ToR detects the fault after 10\,ms, the numbers
+are 39, 5, 198 and 201\,Gb/s (Figure~\ref{fig:eval-onesided}). An
+undetected black hole in the sender's own transmit direction on port~1
+hits EVs on both receive ports. NSCC-OBL, NSCC-REPS and PA-MAP reach
+8--20\,Gb/s. NSCC-REPS+TO retires the failed EVs one by one and reaches
+166\,Gb/s; \panscc{} infers that every EV bound to transmit port~1 has gone
+silent, rebinds them, and reaches 196\,Gb/s (Figure~\ref{fig:eval-txhole}).
 
 \datafig{onesided}{Soft fault on the link to receive port~1, never detected
 or detected by the ToR after 10\,ms: goodput after the fault.}{fig:eval-onesided}
@@ -82,11 +96,15 @@ port~1: goodput after the fault.}{fig:eval-txhole}
 \emph{Gray failure in the fabric.} One Spine$\rightarrow$ToR link toward the
 receiver drops 1\%, 10\% or 50\% of its packets while routing stays up
 (Figure~\ref{fig:eval-gray}). At 1\% and 10\% all schemes stay within 4\% of
-line rate, because trimming and REPS recover the few losses. At 50\%,
-NSCC-OBL falls to 323\,Gb/s and NSCC-REPS to 346\,Gb/s, while \panscc{}
-keeps 391\,Gb/s by quarantining the EVs whose timeouts do not line up with
-a port or a group, which removes the affected paths for 64 RTTs instead of
-one.
+line rate; lost packets are recovered by SACK and timeout retransmission.
+At 50\%, NSCC-OBL falls to 323\,Gb/s and NSCC-REPS to 346\,Gb/s. PA-MAP
+keeps 391\,Gb/s and \panscc{} 392\,Gb/s, the same with and without its
+scattered-timeout quarantine, so the gain comes from per-receive-port
+scheduling, not from quarantine. NSCC-REPS+TO does best, 399\,Gb/s: it
+retires the affected EVs for a second, while the quarantine of \panscc{} is
+short and capped (\S\ref{sec:design-fail}). For gray failures that routing
+never repairs, long retirement is the better policy, and \panscc{} could
+adopt it for EVs whose timeouts do not line up with a port or group.
 
 \datafig{gray}{Gray failure: one Spine$\rightarrow$ToR link toward the
 receiver drops a fraction of its packets while routing stays up.}{fig:eval-gray}
@@ -96,17 +114,19 @@ receiver drops a fraction of its packets while routing stays up.}{fig:eval-gray}
 
 Partial polarization makes the EV-to-receive-port map uneven
 (\S\ref{sec:prob-b}). We vary the share of EVs that reach port~0 from 50\% to
-90\% (Figure~\ref{fig:eval-skew}). A single PDC with NSCC-OBL or NSCC-REPS
-spreads its packets evenly over EVs and therefore loads the receive ports
-in the same proportion: its goodput falls from 388--399\,Gb/s to
-308--344\,Gb/s at 65\%, 265--283\,Gb/s at 75\% (HPN's 3:1) and
+90\% (Figure~\ref{fig:eval-skew}). A single PDC with NSCC-OBL, NSCC-REPS or
+NSCC-REPS+TO spreads its packets evenly over EVs and therefore loads the
+receive ports in the same proportion: its goodput falls from 388--399\,Gb/s
+to 308--344\,Gb/s at 65\%, 265--283\,Gb/s at 75\% (HPN's 3:1) and
 221--226\,Gb/s at 90\%, because the busier port saturates while the other
 idles. PA-MAP and \panscc{} choose EVs per receive port and stay at
 396--399\,Gb/s across the range, as does ORACLE. With permutation traffic on
 the full fabric, NSCC-REPS falls from 387 to 247\,Gb/s at 90\%, while
-\panscc{} falls only from 394 to 370\,Gb/s and PA-MAP from 393 to
+\panscc{} falls only from 394 to 383\,Gb/s and PA-MAP from 393 to
 382\,Gb/s; the remaining loss comes from congestion in the fabric that the
-skew concentrates on fewer Spine$\rightarrow$ToR links.
+skew concentrates on fewer Spine$\rightarrow$ToR links. Timeout handling
+plays no role here, and this is where knowing the receive port matters
+most.
 
 \datafig{skew}{Goodput under receive-port skew (share of EVs that reach
 port~0): one PDC, and permutation traffic on the full fabric.}{fig:eval-skew}
@@ -115,12 +135,16 @@ port~0): one PDC, and permutation traffic on the full fabric.}{fig:eval-skew}
 \label{sec:eval-shared}
 
 \S\ref{sec:prob-motiv} showed that a sprayed PDC with one window starves a
-single-path flow that shares one of its receive ports, and that \panscc{}
-leaves it close to its fair share (111\,Gb/s, against 6--36\,Gb/s for the
-other spraying schemes and 75\,Gb/s for ORACLE, which steers toward the
-shorter queue but has no per-port window). Figure~\ref{fig:eval-sens} shows
-that this holds for EV spaces of 64--512 and for values of
-\texttt{port\_mark\_frac} of 0.3--0.7.
+single-path flow that shares one of its receive ports: the flow keeps
+6--36\,Gb/s of its fair 100\,Gb/s. \panscc{} leaves it 66\,Gb/s with
+uniform coupling and 111\,Gb/s with linked (LIA) coupling, which gives the
+sub-window of the shared port a smaller increase; without coupling the
+flow keeps 46\,Gb/s. ORACLE, which steers toward the shorter queue but uses
+the same windows, leaves it 55\,Gb/s. Per-port windows thus move the
+allocation toward the fair one, and the coupling rule decides how far.
+Figure~\ref{fig:eval-sens} shows that the result with uniform coupling
+holds for EV spaces of 64--512 (competitor 55--66\,Gb/s) and for values of
+\texttt{port\_mark\_frac} of 0.3--0.7 (62--66\,Gb/s).
 
 \datafig{sens}{\panscc{} in the shared-receive-port scenario of
 Figure~\ref{fig:motiv}, varying the EV space and
@@ -128,16 +152,15 @@ Figure~\ref{fig:motiv}, varying the EV space and
 
 \emph{Incast with a shared port.} $M$ senders start a 2\,MB burst toward the
 same receiver while the single-path flow uses its port~1
-(Figure~\ref{fig:eval-incast}). Here \panscc{} pays a price: its p99 burst
-completion time is 134, 263, 435 and 756\,$\mu$s for $M=2,4,8,16$ against 107, 196, 388 and 747\,$\mu$s for NSCC-REPS, while the competitor's goodput is the same
-for both. Ablations isolate the cause. PA-MAP, which shares the map and the
-scheduling but keeps one window, matches NSCC-REPS, so the cost comes from
-the per-port sub-windows. Without coupling, \panscc's mean completion time
-drops below the baseline's (165 against 181\,$\mu$s at $M=4$), but its tail
-stays about 12\% higher because the bursts share the receiver less evenly.
-Coupled sub-windows are more conservative than one NSCC window at a shared
-bottleneck; this is the price of the fairness shown in
-\S\ref{sec:eval-fair}.
+(Figure~\ref{fig:eval-incast}). \panscc's p99 burst completion time is 119,
+251, 411 and 754\,$\mu$s for $M=2,4,8,16$, against 107, 196, 388 and
+747\,$\mu$s for NSCC-REPS, while the competitor's goodput is the same.
+PA-MAP, which shares the map and the scheduling but keeps one window,
+matches NSCC-REPS (102--736\,$\mu$s), so the cost comes from the per-port
+sub-windows. It depends on the coupling: with LIA the p99 is 134, 263, 435
+and 756\,$\mu$s, and without coupling 109, 223, 386 and 752\,$\mu$s. The
+cost is largest at $M=4$ (28\% with uniform coupling) and vanishes at
+$M=16$, where the receiver is saturated regardless.
 
 \datafig{incast}{Incast of $M$ 2\,MB bursts to a receiver whose port~1 is
 shared with a single-path flow: p99 burst completion time and the
@@ -149,37 +172,47 @@ competitor's goodput.}{fig:eval-incast}
 With long-lived permutation traffic on the full 128-host fabric, all
 spraying schemes reach 374--394\,Gb/s per PDC and ROCELAG, which uses one
 port, 180\,Gb/s (Figure~\ref{fig:eval-steady}). \panscc{} reaches
-394\,Gb/s, NSCC-REPS 387\,Gb/s. PA-MAP keeps each host's two receive ports
-within 0.5\% of each other at the 99th percentile and \panscc{} within
-3.3\%, against 11.6\% for NSCC-REPS.
+394\,Gb/s, NSCC-REPS and NSCC-REPS+TO 387\,Gb/s. PA-MAP keeps each host's
+two receive ports within 0.5\% of each other at the 99th percentile and
+\panscc{} within 2.5\%, against 11.6\% for NSCC-REPS.
 
 \datafig{steady}{Long-lived permutation traffic: goodput per PDC and the
 distribution of the receive-port imbalance per host.}{fig:eval-steady}
 
 When the ToR and Spine hash stages are fully correlated, every scheme loses
 about a third of its goodput (Figure~\ref{fig:eval-polar}): NSCC-REPS and
-PA-MAP fall to 247--248\,Gb/s, ORACLE to 244\,Gb/s and \panscc{} to
-235\,Gb/s. Half of the Spine$\rightarrow$ToR links carry no traffic
+PA-MAP fall to 247--248\,Gb/s, ORACLE to 245\,Gb/s and \panscc{} to
+239\,Gb/s. Half of the Spine$\rightarrow$ToR links carry no traffic
 (Figure~\ref{fig:polarization}) and no EV can reach them; the remedy is
 independent hashing per tier, as HPN's dual-plane design
-illustrates~\cite{qian2024hpn}. \panscc's 5\% deficit has the same cause as
-its burst-completion cost: its coupled sub-windows are more conservative at
-the shared Spine bottlenecks.
+illustrates~\cite{qian2024hpn}. \panscc's 4\% deficit is partly due to its
+sub-windows being more conservative at the shared Spine bottlenecks.
 
 \datafig{polar}{Goodput per PDC with independent and fully correlated hash
 stages.}{fig:eval-polar}
 
-\subsection{Cost of Acknowledgement Requests}
+\subsection{Cost of Port Information and Acknowledgement Requests}
 \label{sec:eval-ar}
 
 Requesting an ACK on every fourth packet per receive port raises the ACK
 rate on permutation traffic from 0.306 ACKs per data packet (NSCC-REPS) to
-0.427, about 40\% more; at 64-byte ACKs and 4\,KB packets this is under
-0.7\% of the data rate in the reverse direction, and the real cost is the
-NIC's packet rate. Requesting an ACK every 8 or 16 packets lowers the rate to
-0.374 and 0.353 without changing goodput (392--394\,Gb/s,
+0.423, about 38\% more. Requesting an ACK every 8 or 16 packets lowers the
+rate to 0.369 and 0.347 without changing goodput (394\,Gb/s,
 Figure~\ref{fig:eval-arsens}), so the interval can be tuned to the NIC; a
-receiver that coalesced per ingress port would remove the extra ACKs.
+receiver that coalesced per ingress port would remove the extra ACKs. The
+port also makes each acknowledgement larger: an ACK\_CC header is 12+16
+bytes and an ACK\_CCX header 12+24 bytes (\uespec{3.5.10.8},
+\uespec{3.5.10.9}), 8 bytes more per ACK. Counting these PDS headers only,
+against 4\,KB data packets, acknowledgements use about 0.20\% of the data
+rate in the reverse direction for NSCC-REPS (0.306 ACK\_CC per packet) and
+0.36\% for \panscc{} (0.423 ACK\_CCX per packet); lower-layer headers add
+the same cost per ACK to both, and the packet rate the NIC must process, not the bytes,
+is the real cost. NACKs are sent only for trimmed packets, which are rare
+in steady state. In the incast scenario, \panscc{} trims more packets at the
+receiver's ports than NSCC-REPS (0.104 against 0.060 per delivered packet
+at $M=8$), because its sub-windows push the uncongested port harder; each
+of those NACKs is a NACK\_CCX carrying the port. Our simulator does not
+model header sizes, so these byte counts are computed, not measured.
 
 \datafig{arsens}{Goodput and ACKs per data packet versus the per-port
 ACK-request interval (permutation traffic).}{fig:eval-arsens}
@@ -192,9 +225,13 @@ Eight PDCs, half \panscc{} and half NSCC-REPS, share ToR uplinks that are
 a \panscc{} PDC take 126\,Gb/s against 72\,Gb/s for NSCC-REPS, as two
 independent windows would. Linked increases overcorrect: 81 against
 117\,Gb/s. Uniform coupling, $k_i=1/K$, gives 98 against 100\,Gb/s and a
-Jain index of 0.992. RFC~6356's bound assumes a loss-based window; with
-NSCC's delay-driven decrease, uniform coupling is the better choice, and we
-recommend it.
+Jain index of 0.992, and is our default. No rule is best everywhere: LIA
+protects a competitor on a shared receive port best (111\,Gb/s against 66
+with uniform coupling, \S\ref{sec:eval-shared}) but is unfair in the core
+and has the highest burst tail, while uncoupled windows have the lowest
+burst tail and the least fairness. RFC~6356's bound assumes a loss-based
+window; for NSCC's delay-driven decrease, a coupling that is fair both in
+the core and at a shared receive port remains open.
 
 \datafig{fair}{Goodput of \panscc{} and NSCC-REPS PDCs sharing 4:1
 oversubscribed uplinks, for three coupling rules.}{fig:eval-fair}

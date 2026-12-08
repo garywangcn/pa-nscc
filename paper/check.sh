@@ -31,7 +31,7 @@ check_spec_refs() {
 	local s
 	for s in $(grep -rhoE '\\uespec\{[0-9.]+\}' main.tex sections figs tables 2>/dev/null |
 		sed -E 's/.*\{([0-9.]+)\}/\1/' | sort -u); do
-		grep -qE "^${s//./\\.} " "$UE_SPEC_TXT" || fail check_spec_refs "UE 1.1 §$s not a spec heading"
+		grep -qE "^\f?${s//./\\.} " "$UE_SPEC_TXT" || fail check_spec_refs "UE 1.1 §$s not a spec heading"
 	done
 }
 

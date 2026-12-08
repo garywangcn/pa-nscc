@@ -66,21 +66,25 @@ increase, attributes every congestion signal to a receive port, and infers
 the failure domain (a receive port, its own transmit port, one path
 segment, or scattered links) from where the timeouts of many EVs
 concentrate. With trimming, congestion is reported by NACKs, so timeouts
-come almost only from failures and form a clean signal.
+come almost only from failures and form a clean signal; without trimming,
+the inference is disabled.
 
 \textbf{Evaluation (\S\ref{sec:impl},~\S\ref{sec:eval}).} We implement a
 deterministic packet-level simulator, \texttt{mp\_sim}, with a two-tier
 Leaf-Spine fabric and dual-homed hosts, and implement NSCC directly from the
 UE~1.1 pseudocode so that baselines and \panscc{} share one code base.
-\panscc{} keeps sending at the remaining port's capacity within
-5\,$\mu$s of a receive-port failure, however long BGP takes to converge
-(the baselines send 31--145\,Gb/s until it does), keeps 196--201\,Gb/s under
-undetected soft failures in either direction (against 20--39\,Gb/s),
-removes the cost of receive-port skew (399 instead of 226\,Gb/s at 90/10),
-and leaves a single-path flow on a shared receive port its fair share
-instead of starving it. It matches NSCC in steady state; it does not remove
-the capacity lost to fully correlated hashing, and its coupled per-port
-windows raise the p99 completion time of short bursts into a shared port.
+We compare against NSCC with the timeout-based EV retirement that UE~1.1
+suggests when trimming is enabled. \panscc{} removes the cost of
+receive-port skew (399 instead of 226\,Gb/s at 90/10); keeps a PDC at the
+remaining port's capacity through a receive-port failure, where the
+baseline dips to 20\,Gb/s for about 200\,$\mu$s; reaches 196--201 instead
+of 166--188\,Gb/s under undetected black holes in either direction; and
+leaves a single-path flow on a shared receive port 66--111\,Gb/s of its
+fair 100 instead of 36. The baseline's long retirement handles gray
+failures slightly better (399 against 392\,Gb/s at 50\% loss). \panscc{}
+matches NSCC in steady state; it does not remove the capacity lost to fully
+correlated hashing, and its per-port windows raise the p99 completion time
+of short bursts into a shared port by up to 28\%.
 Building
 the simulator also exposed two practical requirements for multi-port
 operation: per-port acknowledgement requests, and coupled increases that
