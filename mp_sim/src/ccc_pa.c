@@ -22,10 +22,15 @@
 
 /* ---------- shared EV -> receive-port map ---------- */
 
+/* Shared by all PDCs from one source to one destination: the learned map,
+ * and the transmit binding tau with the inferred transmit-port state, so
+ * that one PDC's inference holds for the others (tau and rho go together). */
 struct pa_map {
 	int n;
 	int8_t rho[EV_MAX];
 	simtime_t seen[EV_MAX];		/* last time an ACK/NACK confirmed rho */
+	uint8_t tau[EV_MAX];
+	bool tx_dead[2];		/* inferred from timeouts */
 };
 
 void *pa_dst_state_new(int ev_space)
@@ -34,6 +39,13 @@ void *pa_dst_state_new(int ev_space)
 
 	m->n = ev_space;
 	memset(m->rho, -1, sizeof(m->rho));
+	for (int e = 0; e < EV_MAX; e++)
+		m->tau[e] = (uint8_t)(e % 2);
+	/* EVs n and n+1: transmit-port probes only, never data (one port per EV) */
+	if (ev_space + 1 < EV_MAX) {
+		m->tau[ev_space] = 0;
+		m->tau[ev_space + 1] = 1;
+	}
 	return m;
 }
 void pa_dst_state_free(void *st) { free(st); }
@@ -68,9 +80,7 @@ struct pa {
 	struct nscc sub[2];		/* PA-NSCC / ORACLE */
 	struct nscc agg;		/* PA-MAP */
 	struct evpool pool[2], unk;
-	uint8_t tau[EV_MAX];
 	bool tx_host_up[2];		/* host's own view of its ports */
-	bool tx_dead[2];		/* inferred from timeouts */
 	simtime_t tx_next_probe[2];
 	simtime_t q_until[EV_MAX];	/* scattered-timeout quarantine */
 	simtime_t rtt;
@@ -81,7 +91,9 @@ struct pa {
 	uint32_t pi_cap;
 	struct markwin mw[2];
 	simtime_t avoid[2], next_probe[2];
-	bool dead[2];
+	/* receive-port state (paper §4.6): ALIVE, DEAD (black hole: EVs frozen,
+	 * probed) or ROUTED (routing converged away: no EVs, no probes) */
+	bool dead[2], routed[2];
 	struct grp g[4];
 	int since_ar[2];
 	int since_unk;
@@ -104,12 +116,23 @@ static int oracle_rx(const struct pa *p, uint16_t ev)
 	int tor;
 
 	k.src = (uint16_t)p->src; k.dst = (uint16_t)p->dst; k.ev = ev;
-	tor = 2 * topo_pair_of(p->topo, p->src) + p->tau[ev];
+	tor = 2 * topo_pair_of(p->topo, p->src) + p->map->tau[ev];
 	if (topo_tor_local(p->topo, tor, &k))
-		return p->tau[ev];
+		return p->map->tau[ev];
 	tor = topo_spine_down(p->topo, topo_tor_uplink(p->topo, tor, &k), &k);
 	return tor < 0 ? -1 : tor % 2;
 }
+
+/* Entries of a dead receive port or dead group are frozen: they do not age,
+ * so the PDC keeps avoiding them and can probe them. */
+static bool frozen(const struct pa *p, uint16_t ev)
+{
+	int r = p->map->rho[ev];
+
+	return r >= 0 && (p->dead[r] || p->g[2 * p->map->tau[ev] + r].dead);
+}
+
+static bool rx_usable(const struct pa *p, int r) { return !p->dead[r] && !p->routed[r]; }
 
 /* Effective receive port of an EV: -1 if unknown or stale. */
 static int rho_at(const struct pa *p, uint16_t ev, simtime_t now)
@@ -118,7 +141,7 @@ static int rho_at(const struct pa *p, uint16_t ev, simtime_t now)
 		return oracle_rx(p, ev);
 	if (p->map->rho[ev] < 0)
 		return -1;
-	if (now > p->map->seen[ev] + p->cfg->map_ttl)
+	if (now > p->map->seen[ev] + p->cfg->map_ttl && !frozen(p, ev))
 		return -1;			/* aged out: revalidate */
 	return p->map->rho[ev];
 }
@@ -147,7 +170,7 @@ static void learn(struct pa *p, uint16_t ev, int rx, simtime_t now)
 {
 	int old;
 
-	if (p->s == SCH_ORACLE || rx < 0 || rx > 1)
+	if (p->s == SCH_ORACLE || rx < 0 || rx > 1 || ev >= p->map->n)
 		return;
 	old = p->map->rho[ev];
 	p->map->seen[ev] = now;
@@ -190,7 +213,7 @@ static void update_coupling(struct pa *p)
 	int n = 0, idx[2];
 
 	for (int i = 0; i < 2; i++)
-		if (!p->dead[i]) {
+		if (rx_usable(p, i)) {
 			w[n] = p->sub[i].cwnd;
 			r[n] = p->sub[i].base_rtt + p->sub[i].avg_delay;
 			idx[n++] = i;
@@ -243,11 +266,11 @@ static void set_tau_from_state(struct pa *p)
 {
 	for (int e = 0; e < p->map->n; e++) {
 		uint8_t want = (uint8_t)(e % 2);
-		bool ok = p->tx_host_up[want] && !p->tx_dead[want];
+		bool ok = p->tx_host_up[want] && !p->map->tx_dead[want];
 		uint8_t t = ok ? want : (uint8_t)(1 - want);
 
-		if (t != p->tau[e]) {
-			p->tau[e] = t;
+		if (t != p->map->tau[e]) {
+			p->map->tau[e] = t;
 			if (p->s != SCH_ORACLE)
 				p->map->rho[e] = -1;	/* rho is valid for (e, tau(e)) only */
 		}
@@ -259,7 +282,9 @@ static void infer(struct pa *p, simtime_t now)
 {
 	bool sil[4], alv[4];
 
-	if (!subwin(p))
+	/* Without trimming, congestion also drops packets and timeouts stop
+	 * meaning failure; the inference is defined only with trimming. */
+	if (!subwin(p) || !p->cfg->trim)
 		return;
 	for (int g = 0; g < 4; g++) {
 		sil[g] = g_silent(p, g, now);
@@ -271,11 +296,13 @@ static void infer(struct pa *p, simtime_t now)
 		bool used = sil[r] || sil[2 + r];
 		bool any_alive = alv[r] || alv[2 + r];
 
-		if (!p->dead[r] && used && !any_alive && (alv[o] || alv[2 + o]) &&
+		if (rx_usable(p, r) && used && !any_alive && (alv[o] || alv[2 + o]) &&
 		    p->sub[r].inflight > 0) {
 			p->dead[r] = p->st.dead[r] = true;
 			p->st.rx_dead_events++;
+			p->st.rx_dead_t = now;
 			p->next_probe[r] = now + probe_iv(p);
+			p->credit[r] = 0;	/* no burst of stale credit on recovery */
 		}
 	}
 	/* local transmit port k: every used group from k silent, port 1-k alive */
@@ -284,9 +311,9 @@ static void infer(struct pa *p, simtime_t now)
 		bool used = sil[2 * k] || sil[2 * k + 1];
 		bool any_alive = alv[2 * k] || alv[2 * k + 1];
 
-		if (!p->tx_dead[k] && used && !any_alive && (alv[2 * o] || alv[2 * o + 1]) &&
+		if (!p->map->tx_dead[k] && used && !any_alive && (alv[2 * o] || alv[2 * o + 1]) &&
 		    !(p->dead[0] || p->dead[1])) {
-			p->tx_dead[k] = p->st.tx_dead[k] = true;
+			p->map->tx_dead[k] = p->st.tx_dead[k] = true;
 			p->st.tx_dead_events++;
 			p->tx_next_probe[k] = now + probe_iv(p);
 			set_tau_from_state(p);
@@ -302,7 +329,7 @@ static void infer(struct pa *p, simtime_t now)
 				others_silent += sil[h];
 			}
 		if (!p->g[g].dead && sil[g] && !alv[g] && others_silent == 0 && others_alive >= 2 &&
-		    !p->dead[g % 2] && !p->tx_dead[g / 2]) {
+		    !p->dead[g % 2] && !p->map->tx_dead[g / 2]) {
 			p->g[g].dead = p->st.grp_dead[g] = true;
 			p->st.grp_dead_events++;
 			p->g[g].next_probe = now + probe_iv(p);
@@ -310,17 +337,48 @@ static void infer(struct pa *p, simtime_t now)
 	}
 }
 
-static void grp_ack(struct pa *p, int g, simtime_t now)
+/* Liveness of a group. A dead group is revived only by an acknowledgement
+ * that reports the group's own receive port for its triggering packet. */
+static void grp_ack(struct pa *p, int g, bool revive, simtime_t now)
 {
 	if (g < 0)
 		return;
 	p->g[g].last_ack = now;
 	p->g[g].first_unacked = 0;
-	if (p->g[g].dead) {
+	if (revive && p->g[g].dead)
 		p->g[g].dead = p->st.grp_dead[g] = false;
+}
+
+/* Receive-port transitions driven by the ingress port an ACK/NACK reports
+ * for its triggering packet (paper §4.6, Fig. FSM):
+ *   DEAD/ROUTED(r) -> ALIVE    when a packet is reported on r;
+ *   DEAD(r)        -> ROUTED   when an EV mapped to r is reported on 1-r:
+ *                              routing has converged, r's EVs are relearned. */
+static void rx_report(struct pa *p, uint16_t ev, int rep)
+{
+	int raw;
+
+	if (p->s == SCH_ORACLE || rep < 0 || rep > 1)
+		return;
+	if (!rx_usable(p, rep)) {
+		p->dead[rep] = p->st.dead[rep] = false;
+		p->routed[rep] = p->st.routed[rep] = false;
 	}
-	if (p->dead[g % 2]) {
-		p->dead[g % 2] = p->st.dead[g % 2] = false;
+	if (ev >= p->map->n)
+		return;
+	raw = p->map->rho[ev];
+	if (raw >= 0 && raw != rep && p->dead[raw]) {
+		p->dead[raw] = p->st.dead[raw] = false;
+		p->routed[raw] = p->st.routed[raw] = true;
+		p->st.routed_events++;
+		for (int k = 0; k < 2; k++)	/* forget the silence of r's groups */
+		{
+			p->g[2 * k + raw] = (struct grp){ 0 };
+			p->st.grp_dead[2 * k + raw] = false;
+		}
+		for (int e = 0; e < p->map->n; e++)
+			if (p->map->rho[e] == raw)
+				p->map->rho[e] = -1;
 	}
 }
 
@@ -344,10 +402,10 @@ static bool ev_usable(const struct pa *p, uint16_t ev, uint8_t mask, simtime_t n
 {
 	int g;
 
-	if (!((mask >> p->tau[ev]) & 1) || p->q_until[ev] > now)
+	if (ev >= p->map->n || !((mask >> p->map->tau[ev]) & 1) || p->q_until[ev] > now)
 		return false;
 	g = rho_at(p, ev, now);
-	if (g >= 0 && p->g[2 * p->tau[ev] + g].dead)
+	if (g >= 0 && p->g[2 * p->map->tau[ev] + g].dead)
 		return false;
 	return true;
 }
@@ -398,7 +456,7 @@ static bool send_unknown(struct pa *p, uint8_t mask, simtime_t now, struct send_
 	p->pending = (struct psninfo){ -1, -1, 0 };
 	p->st.unk_sends++;
 	sp->ev = (uint16_t)e;
-	sp->port = p->tau[e];
+	sp->port = p->map->tau[e];
 	need_ar(p, sp, AR_UNKNOWN);		/* learn this EV's port at once */
 	return true;
 }
@@ -420,31 +478,31 @@ static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_param
 			e = evpool_next_oblivious(&p->pool[i], ok_port, &oa);
 			if (e >= 0) {
 				p->next_probe[i] = now + probe_iv(p);
-				p->pending = (struct psninfo){ (int8_t)i, (int8_t)(2 * p->tau[e] + i), 0 };
+				p->pending = (struct psninfo){ (int8_t)i, (int8_t)(2 * p->map->tau[e] + i), 0 };
 				p->st.probes++;
 				sp->probe = true;
 				need_ar(p, sp, AR_PROBE);
 				sp->ev = (uint16_t)e;
-				sp->port = p->tau[e];
+				sp->port = p->map->tau[e];
 				return true;
 			}
 		}
 	for (int k = 0; k < 2 && sp->new_data; k++)
-		if (p->tx_dead[k] && p->tx_host_up[k] && now >= p->tx_next_probe[k] && ((mask >> k) & 1)) {
+		if (p->map->tx_dead[k] && p->tx_host_up[k] && now >= p->tx_next_probe[k] && ((mask >> k) & 1)) {
 			/* send on port k with any EV; the ACK only tells whether k works */
 			p->tx_next_probe[k] = now + probe_iv(p);
-			p->pending = (struct psninfo){ 0, -1, F_TXPROBE };
+			p->pending = (struct psninfo){ -1, -1, F_TXPROBE };
 			p->st.probes++;
 			sp->probe = true;
 			need_ar(p, sp, AR_PROBE);
-			sp->ev = (uint16_t)(2 * (p->st.probes % 64) + k);
+			sp->ev = (uint16_t)(p->map->n + k);	/* dedicated probe EV, tau = k */
 			sp->port = (uint8_t)k;
 			return true;
 		}
 	for (int g = 0; g < 4 && sp->new_data; g++)
 		if (p->g[g].dead && now >= p->g[g].next_probe && ((mask >> (g / 2)) & 1)) {
 			for (int ev = 0; ev < p->map->n; ev++)
-				if (p->tau[ev] == g / 2 && rho_at(p, (uint16_t)ev, now) == g % 2) {
+				if (p->map->tau[ev] == g / 2 && rho_at(p, (uint16_t)ev, now) == g % 2) {
 					p->g[g].next_probe = now + probe_iv(p);
 					p->pending = (struct psninfo){ (int8_t)(g % 2), (int8_t)g, 0 };
 					p->st.probes++;
@@ -457,7 +515,9 @@ static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_param
 		}
 	if (!subwin(p) && !nscc_can_send(&p->agg))
 		return false;
-	learning = p->s != SCH_ORACLE && (mapped(p, 0, now) < MIN_MAPPED || mapped(p, 1, now) < MIN_MAPPED);
+	learning = false;
+	for (int q = 0; q < 2 && p->s != SCH_ORACLE; q++)
+		learning |= rx_usable(p, q) && mapped(p, q, now) < MIN_MAPPED;
 	/* unknown or stale EVs: always while learning, else one every unk_every
 	 * sends so rebound and aged entries are relearned */
 	if ((learning || ++p->since_unk >= p->cfg->unk_every) && p->s != SCH_ORACLE) {
@@ -471,7 +531,7 @@ static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_param
 		for (int i = 0; i < 2; i++) {
 			int q = order[i];
 
-			if (p->dead[q] || !can_sub(p, q))
+			if (!rx_usable(p, q) || !can_sub(p, q))
 				continue;
 			if (pass == 0 && now < p->avoid[q])
 				continue;
@@ -495,10 +555,10 @@ static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_param
 	if (e < 0)
 		return send_unknown(p, mask, now, sp);
 	p->rr = (uint8_t)(1 - r);
-	p->pending = (struct psninfo){ (int8_t)r, (int8_t)(2 * p->tau[e] + r), 0 };
+	p->pending = (struct psninfo){ (int8_t)r, (int8_t)(2 * p->map->tau[e] + r), 0 };
 	p->st.sends[r]++;
 	sp->ev = (uint16_t)e;
-	sp->port = p->tau[e];
+	sp->port = p->map->tau[e];
 	/* Coalesced ACKs carry one packet's EV, mark and RTT; request an ACK on
 	 * every ar_every-th packet toward each receive port, and whenever the
 	 * sub-window's NSCC.AckRequest() asks for one. */
@@ -552,8 +612,8 @@ static struct psninfo info(const struct pa *p, uint32_t psn)
 
 static void tx_alive(struct pa *p, int k)
 {
-	if (p->tx_dead[k]) {
-		p->tx_dead[k] = p->st.tx_dead[k] = false;
+	if (p->map->tx_dead[k]) {
+		p->map->tx_dead[k] = p->st.tx_dead[k] = false;
 		set_tau_from_state(p);
 	}
 }
@@ -574,7 +634,7 @@ static void pa_ack(struct ccc *c, const struct ack_info *a, simtime_t now)
 			if (a->acked[i].ev == a->trig_ev)
 				trig_txprobe = true;
 		}
-		grp_ack(p, x.grp, now);
+		grp_ack(p, x.grp, a->acked[i].ev == a->trig_ev && x.grp % 2 == a->rx_port, now);
 		if (!subwin(p))
 			continue;
 		if (x.sub >= 0)
@@ -582,11 +642,12 @@ static void pa_ack(struct ccc *c, const struct ack_info *a, simtime_t now)
 		else if (x.sub == -1)
 			p->unk_inflight -= a->acked[i].bytes;
 	}
-	if (!trig_txprobe)		/* a tx probe's EV was not sent on tau(EV) */
+	rx_report(p, a->trig_ev, a->rx_port);
+	if (!trig_txprobe)
 		learn(p, a->trig_ev, a->rx_port, now);
 	if (!subwin(p)) {
 		nscc_on_ack(&p->agg, a->newly_rcvd, a->m, a->rtt, s);
-		if (tr >= 0)
+		if (tr >= 0 && a->trig_ev < p->map->n)
 			evpool_feedback(&p->pool[tr], a->trig_ev, a->m, now, p->rtt);
 		return;
 	}
@@ -611,7 +672,8 @@ static void pa_ack(struct ccc *c, const struct ack_info *a, simtime_t now)
 	o = 1 - tr;
 	if (markfrac(&p->mw[tr]) > p->cfg->port_mark_frac && markfrac(&p->mw[o]) < p->cfg->other_port_max)
 		p->avoid[tr] = now + p->rtt;
-	evpool_feedback(&p->pool[tr], a->trig_ev, a->m, now, p->rtt);
+	if (a->trig_ev < p->map->n)
+		evpool_feedback(&p->pool[tr], a->trig_ev, a->m, now, p->rtt);
 	update_coupling(p);
 	infer(p, now);
 }
@@ -623,10 +685,13 @@ static void pa_loss(struct ccc *c, const struct loss_info *l, simtime_t now)
 	int rx = l->rx_port >= 0 ? l->rx_port : rho_at(p, l->r->ev, now);
 	double s = PS_TO_S(now);
 
-	if (l->rx_port >= 0 && !(x.flags & F_TXPROBE))
-		learn(p, l->r->ev, l->rx_port, now);
-	if (l->trimmed)
-		grp_ack(p, x.grp, now);		/* a NACK proves the path delivers */
+	if (l->rx_port >= 0) {
+		rx_report(p, l->r->ev, l->rx_port);
+		if (!(x.flags & F_TXPROBE))
+			learn(p, l->r->ev, l->rx_port, now);
+	}
+	if (l->trimmed)			/* a NACK proves the path delivers */
+		grp_ack(p, x.grp, x.grp % 2 == l->rx_port, now);
 	if (!subwin(p)) {
 		if (l->trimmed)
 			nscc_on_nack(&p->agg, l->r->bytes, true, -1, s);
@@ -642,8 +707,8 @@ static void pa_loss(struct ccc *c, const struct loss_info *l, simtime_t now)
 	}
 	infer(p, now);
 	/* a timeout not explained by a dead port or group: quarantine the EV */
-	if (subwin(p) && l->timeout && !(x.flags & F_TXPROBE)) {
-		bool explained = (rx >= 0 && p->dead[rx]) || p->tx_dead[l->r->tx_port] ||
+	if (subwin(p) && p->cfg->trim && l->timeout && !(x.flags & F_TXPROBE)) {
+		bool explained = (rx >= 0 && p->dead[rx]) || p->map->tx_dead[l->r->tx_port] ||
 				 (x.grp >= 0 && p->g[x.grp].dead);
 		if (!explained)
 			quarantine(p, l->r->ev, now);
@@ -652,7 +717,8 @@ static void pa_loss(struct ccc *c, const struct loss_info *l, simtime_t now)
 		return;
 	if (subwin(p))
 		markwin_add(&p->mw[rx], true, now, p->rtt);
-	evpool_feedback(&p->pool[rx], l->r->ev, true, now, p->rtt);
+	if (l->r->ev < p->map->n)
+		evpool_feedback(&p->pool[rx], l->r->ev, true, now, p->rtt);
 }
 
 static void pa_port(struct ccc *c, uint8_t port, bool up, simtime_t now)
@@ -662,7 +728,7 @@ static void pa_port(struct ccc *c, uint8_t port, bool up, simtime_t now)
 	(void)now;
 	p->tx_host_up[port] = up;
 	if (up)
-		p->tx_dead[port] = p->st.tx_dead[port] = false;
+		p->map->tx_dead[port] = p->st.tx_dead[port] = false;
 	set_tau_from_state(p);
 }
 
@@ -704,7 +770,6 @@ struct ccc *ccc_pa_new(enum scheme s, const struct ccc_env *env)
 	rng_seed(&rg, env->seed);
 	for (int e = 0; e < n; e++) {
 		evs[e] = (uint16_t)e;
-		p->tau[e] = (uint8_t)(e % 2);
 	}
 	for (int r = 0; r < 2; r++) {
 		evpool_init(&p->pool[r], evs, (uint16_t)n, &rg);

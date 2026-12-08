@@ -5,7 +5,10 @@
 
 struct pa_stats {
 	uint64_t sends[2], unk_sends, probes, resets, drifts;
-	bool dead[2];			/* receive port r currently declared dead */
+	bool dead[2];			/* receive port r currently declared dead (black hole) */
+	bool routed[2];			/* routing converged away from receive port r */
+	uint64_t routed_events;
+	simtime_t rx_dead_t;		/* time of the last rx-port dead declaration */
 	bool tx_dead[2];		/* local transmit port k inferred dead */
 	bool grp_dead[4];		/* group (tau, rho) = 2*tau + rho excluded */
 	uint64_t rx_dead_events, tx_dead_events, grp_dead_events, quarantined;

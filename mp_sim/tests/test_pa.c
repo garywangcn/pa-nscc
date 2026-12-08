@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <stdio.h>
 #include "test.h"
 #include "config.h"
 #include "topo.h"
@@ -410,5 +411,193 @@ TEST(test_reps_to_retires_timed_out_ev)
 	}
 	CHECK(hit == 0);
 	CHECK(hit2 > 0);
+	freeu(&u);
+}
+
+/* ---- receive-port FSM: ALIVE / DEAD / ROUTED (plan 4, task 2) ---- */
+
+static bool only_rx0(int tx, int rx) { (void)tx; return rx == 0; }
+
+static struct u mku_trim(enum scheme s, bool fill, bool trim)
+{
+	struct u u;
+	cfg_defaults(&u.c);
+	u.c.scheme = s;
+	u.c.trim = trim;
+	u.map = pa_dst_state_new(u.c.ev_space);
+	if (fill)
+		for (int e = 0; e < 256; e++)
+			pa_map_set(u.map, (uint16_t)e, (e / 2) % 2);
+	struct ccc_env env = { &u.c, NULL, RTT, 25e9, 4200, 0, 0, 1, 7, u.map, -1 };
+	u.cc = ccc_new(s, &env);
+	return u;
+}
+
+/* drive rx port 1 into DEAD; returns the time reached */
+static simtime_t kill_rx1(struct u *u)
+{
+	struct pa_stats st;
+	simtime_t t = 0;
+	next_psn = 0;
+	rounds(u, 8, only_rx0, &t);
+	pa_get_stats(u->cc, &st);
+	if (!(st.dead[1] && !st.dead[0]))
+		fprintf(stderr, "  kill_rx1: port 1 not dead\n");
+	return t;
+}
+
+/* send until a probe goes out; returns its psn and EV */
+static bool next_probe_pkt(struct u *u, simtime_t t, uint32_t *psn, uint16_t *ev, int *port)
+{
+	for (int i = 0; i < 16; i++) {
+		struct send_params sp = { .new_data = true };
+		if (!u->cc->ops->get_send_params(u->cc, 3, t, &sp))
+			return false;
+		u->cc->ops->on_send(u->cc, next_psn++, sp.ev, sp.port, 4200, t);
+		if (sp.probe) { *psn = next_psn - 1; *ev = sp.ev; *port = sp.port; return true; }
+	}
+	return false;
+}
+
+TEST(test_dead_exit_requires_rx_port_r)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	simtime_t t = kill_rx1(&u) + 3 * RTT;
+	uint32_t psn; uint16_t ev; int port;
+	CHECK(next_probe_pkt(&u, t, &psn, &ev, &port));
+	CHECK(pa_map_get(u.map, ev) == 1);
+	ack_psn1(&u, psn, ev, port, 0, t + RTT / 2);	/* probe arrived on port 0 */
+	pa_get_stats(u.cc, &st);
+	CHECK(!st.dead[1] || st.routed[1]);		/* not "port 1 is back" */
+	CHECK(st.routed[1]);
+	freeu(&u);
+}
+
+TEST(test_dead_exits_to_alive_on_rx_port_r)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	simtime_t t = kill_rx1(&u) + 3 * RTT;
+	uint32_t psn; uint16_t ev; int port;
+	CHECK(next_probe_pkt(&u, t, &psn, &ev, &port));
+	ack_psn1(&u, psn, ev, port, 1, t + RTT / 2);	/* port 1 repaired */
+	pa_get_stats(u.cc, &st);
+	CHECK(!st.dead[1] && !st.routed[1]);
+	freeu(&u);
+}
+
+TEST(test_rx_dead_to_routed_after_convergence)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	simtime_t t = kill_rx1(&u) + 3 * RTT;
+	uint32_t psn; uint16_t ev; int port;
+	CHECK(next_probe_pkt(&u, t, &psn, &ev, &port));
+	ack_psn1(&u, psn, ev, port, 0, t + RTT / 2);
+	t += RTT;
+	pa_get_stats(u.cc, &st);
+	uint64_t probes = st.probes, unk = st.unk_sends;
+	/* routing converged: every packet now arrives on port 0 */
+	for (int k = 0; k < 20; k++, t += RTT) {
+		uint16_t e[16]; int rx[16], tx[16];
+		uint32_t base = next_psn;
+		sendn(&u, 16, t, e, rx, tx);
+		for (int i = 0; i < 16; i++)
+			ack_psn1(&u, base + (uint32_t)i, e[i], tx[i], 0, t + RTT / 2);
+	}
+	pa_get_stats(u.cc, &st);
+	CHECK(st.routed[1] && !st.dead[1]);
+	CHECK(st.probes == probes);			/* no probing in ROUTED */
+	CHECK(st.unk_sends - unk <= 320 / 8 + 2);	/* no learning storm */
+	freeu(&u);
+}
+
+TEST(test_routed_to_alive_on_restore)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	simtime_t t = kill_rx1(&u) + 3 * RTT;
+	uint32_t psn; uint16_t ev; int port;
+	CHECK(next_probe_pkt(&u, t, &psn, &ev, &port));
+	ack_psn1(&u, psn, ev, port, 0, t + RTT / 2);
+	t += RTT;
+	uint16_t e[1]; int rx[1], tx[1];
+	sendn(&u, 1, t, e, rx, tx);
+	ack_psn1(&u, next_psn - 1, e[0], tx[0], 1, t + RTT / 2);	/* /32 re-advertised */
+	pa_get_stats(u.cc, &st);
+	CHECK(!st.routed[1] && !st.dead[1]);
+	CHECK(pa_map_get(u.map, e[0]) == 1);
+	freeu(&u);
+}
+
+TEST(test_dead_entries_not_aged)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	simtime_t t = kill_rx1(&u) + 5 * PS_PER_MS;	/* far beyond map_ttl */
+	uint32_t psn; uint16_t ev; int port;
+	CHECK(next_probe_pkt(&u, t, &psn, &ev, &port));	/* frozen entries still probe */
+	CHECK(pa_map_get(u.map, ev) == 1);
+	pa_get_stats(u.cc, &st);
+	CHECK(st.dead[1]);
+	freeu(&u);
+}
+
+TEST(test_fdi_off_without_trim)
+{
+	struct u u = mku_trim(SCH_PA_NSCC, true, false);
+	struct pa_stats st;
+	simtime_t t = 0;
+	next_psn = 0;
+	rounds(&u, 8, not_tx1, &t);
+	rounds(&u, 8, only_rx0, &t);
+	for (int i = 0; i < 20; i++) {
+		uint16_t ev[1]; int rx[1], tx[1];
+		sendn(&u, 1, t, ev, rx, tx);
+		struct resolved r = { next_psn - 1, ev[0], (uint8_t)tx[0], 4200, 0, false };
+		struct loss_info l = { &r, false, true, -1, false };
+		u.cc->ops->on_loss(u.cc, &l, t);
+	}
+	pa_get_stats(u.cc, &st);
+	CHECK(!st.tx_dead[1] && !st.dead[1]);
+	CHECK(st.rx_dead_events == 0 && st.tx_dead_events == 0 && st.grp_dead_events == 0);
+	CHECK(st.quarantined == 0);
+	freeu(&u);
+}
+
+TEST(test_tx_probe_uses_dedicated_ev)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	simtime_t t = 0;
+	next_psn = 0;
+	rounds(&u, 8, not_tx1, &t);
+	pa_get_stats(u.cc, &st);
+	CHECK(st.tx_dead[1]);
+	uint32_t psn; uint16_t ev; int port;
+	CHECK(next_probe_pkt(&u, t + 3 * RTT, &psn, &ev, &port));
+	CHECK(port == 1);
+	CHECK(ev == u.c.ev_space + 1);			/* never used for data */
+	freeu(&u);
+}
+
+TEST(test_shared_tau_across_pdcs)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct ccc_env env = { &u.c, NULL, RTT, 25e9, 4200, 1, 0, 1, 8, u.map, -1 };
+	struct ccc *c2 = ccc_new(SCH_PA_NSCC, &env);
+	simtime_t t = 0;
+	next_psn = 0;
+	rounds(&u, 8, not_tx1, &t);
+	int on1 = 0;
+	for (int i = 0; i < 16; i++) {
+		struct send_params sp = { .new_data = true };
+		if (!c2->ops->get_send_params(c2, 3, t, &sp)) break;
+		c2->ops->on_send(c2, (uint32_t)i, sp.ev, sp.port, 4200, t);
+		on1 += sp.port == 1 && !sp.probe;
+	}
+	CHECK(on1 == 0);				/* PDC 2 uses PDC 1's tx inference */
+	c2->ops->free(c2);
 	freeu(&u);
 }

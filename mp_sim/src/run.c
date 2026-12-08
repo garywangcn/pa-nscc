@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include "run.h"
+#include "pa.h"
 #include "topo.h"
 #include "transport.h"
 #include "link.h"
@@ -291,6 +292,25 @@ static void write_meta(struct run *R, const struct run_result *res)
 				marks += l->marks;
 			}
 		fprintf(f, "rx_trims,%llu\nrx_marks,%llu\n", (unsigned long long)trims, (unsigned long long)marks);
+	}
+	if (ccc_port_aware(R->c.scheme)) {	/* PA inference counters, summed over PDCs */
+		uint64_t rxd = 0, txd = 0, grd = 0, rtd = 0, prb = 0, unk = 0, qua = 0, dead_t = 0;
+		for (int i = 0; i < transport_npdcs(R->tr); i++) {
+			struct pdc *pd = transport_pdc(R->tr, i);
+			struct pa_stats st;
+			if (pdc_scheme(pd) != R->c.scheme || !pdc_ccc(pd))
+				continue;
+			pa_get_stats(pdc_ccc(pd), &st);
+			rxd += st.rx_dead_events; txd += st.tx_dead_events; grd += st.grp_dead_events;
+			rtd += st.routed_events; prb += st.probes; unk += st.unk_sends; qua += st.quarantined;
+			if (st.rx_dead_events && (!dead_t || st.rx_dead_t < dead_t))
+				dead_t = st.rx_dead_t;
+		}
+		fprintf(f, "pa_rx_dead,%llu\npa_tx_dead,%llu\npa_grp_dead,%llu\npa_routed,%llu\n"
+			"pa_probes,%llu\npa_unk_sends,%llu\npa_quarantined,%llu\npa_first_rx_dead_ps,%llu\n",
+			(unsigned long long)rxd, (unsigned long long)txd, (unsigned long long)grd,
+			(unsigned long long)rtd, (unsigned long long)prb, (unsigned long long)unk,
+			(unsigned long long)qua, (unsigned long long)dead_t);
 	}
 	fprintf(f, "duration_ps,%llu\nevents,%llu\ndrops,%llu\npdcs,%d\npdcs_done,%d\n",
 		(unsigned long long)R->c.duration, (unsigned long long)res->events,
