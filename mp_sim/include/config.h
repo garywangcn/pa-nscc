@@ -34,6 +34,7 @@ struct sim_cfg {
 	simtime_t hop_delay;
 	enum hash_mode hash_mode;
 	uint32_t seed_tor, seed_spine;
+	double rx_skew;			/* share of EVs whose Spine picks the port-0 ToR (0.5 = independent) */
 	/* switch */
 	enum ecn_mode ecn_mode;
 	double ecn_min_bdp, ecn_max_bdp, ecn_step_bdp;

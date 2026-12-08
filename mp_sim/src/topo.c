@@ -78,10 +78,14 @@ int topo_spine_down(const struct topo *t, int spine, const struct pkt *p)
 
 	(void)spine;
 	if (a && b) {
-		if (t->c.hash_mode == HASH_POLARIZED)
+		if (t->c.hash_mode == HASH_POLARIZED) {
 			h = hash_tuple(t->c.seed_tor, p);	/* same function and bits */
-		else
+		} else {
 			h = hash_tuple(t->c.seed_spine, p);
+			/* partial correlation: a skewed share of EVs reaches ToR-A */
+			if (t->c.rx_skew != 0.5)
+				return 2 * pair + ((double)h / 4294967296.0 < t->c.rx_skew ? 0 : 1);
+		}
 		return 2 * pair + (int)(h % 2);
 	}
 	if (a)

@@ -128,3 +128,22 @@ TEST(test_base_rtt_derived)
 	CHECK(topo_base_rtt(t) > 4500 * PS_PER_NS && topo_base_rtt(t) < 4520 * PS_PER_NS);
 	topo_free(t); sim_free(s);
 }
+
+TEST(test_skew_matches_config)
+{
+	struct sim_cfg c = small_cfg();
+	c.rx_skew = 0.75;
+	struct sim *s = sim_new();
+	struct topo *t = topo_build(&c, s);
+	int dsts[4] = { 5, 6, 9, 13 };
+	for (int k = 0; k < 4; k++) {
+		int n0 = 0;
+		for (int ev = 0; ev < 256; ev++) {
+			struct pkt p = mk(0, dsts[k], (uint16_t)ev);
+			int sp = topo_tor_uplink(t, 0, &p);
+			n0 += topo_spine_down(t, sp, &p) % 2 == 0;
+		}
+		CHECK(n0 > 0.69 * 256 && n0 < 0.81 * 256);
+	}
+	topo_free(t); sim_free(s);
+}

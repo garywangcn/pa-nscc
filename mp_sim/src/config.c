@@ -22,6 +22,7 @@ static const struct key keys[] = {
 	{ "topo.hash_mode", K_HASH, F(hash_mode) },
 	{ "topo.seed_tor", K_U32, F(seed_tor) },
 	{ "topo.seed_spine", K_U32, F(seed_spine) },
+	{ "topo.rx_skew", K_DBL, F(rx_skew) },
 	{ "switch.ecn_mode", K_ECN, F(ecn_mode) },
 	{ "switch.ecn_min_bdp", K_DBL, F(ecn_min_bdp) },
 	{ "switch.ecn_max_bdp", K_DBL, F(ecn_max_bdp) },
@@ -83,6 +84,7 @@ int cfg_defaults(struct sim_cfg *c)
 	c->hash_mode = HASH_INDEPENDENT;
 	c->seed_tor = 0x1234567u;
 	c->seed_spine = 0x89abcdefu;
+	c->rx_skew = 0.5;
 	c->ecn_mode = ECN_RED;
 	c->ecn_min_bdp = 0.2;
 	c->ecn_max_bdp = 0.8;
