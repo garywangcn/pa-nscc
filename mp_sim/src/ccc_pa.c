@@ -717,7 +717,7 @@ struct ccc *ccc_pa_new(enum scheme s, const struct ccc_env *env)
 	nscc_init(&p->agg, &np, 0);
 	np.linkspeed = env->port_Bps;
 	np.bdp = env->port_Bps * PS_TO_S(env->base_rtt);
-	np.max_wnd = 1.5 * np.bdp;
+	np.max_wnd = 1.5 * np.bdp * env->cfg->sub_maxwnd_ports;
 	for (int r = 0; r < 2; r++)
 		nscc_init(&p->sub[r], &np, 0);
 	return &p->c;

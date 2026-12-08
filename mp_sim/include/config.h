@@ -55,7 +55,8 @@ struct sim_cfg {
 	enum coupling coupling;
 	double quarantine_rtts, quarantine_max_frac;
 	simtime_t map_ttl;		/* rho-hat entries older than this are revalidated */
-	int ar_every, unk_every;	/* per-rx-port AR interval; relearn one unknown EV every N sends */
+	int ar_every, unk_every;
+	double sub_maxwnd_ports;		/* sub-window cap in port BDPs (x 1.5) */	/* per-rx-port AR interval; relearn one unknown EV every N sends */
 	double sat_frac;		/* REPS: stop skipping marked EVs at this fraction */
 	enum scheme mix_scheme;		/* WL_MIX: scheme of every other PDC */
 	/* run */

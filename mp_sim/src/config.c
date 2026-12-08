@@ -49,6 +49,7 @@ static const struct key keys[] = {
 	{ "pa.map_ttl_us", K_US, F(map_ttl) },
 	{ "pa.ar_every", K_INT, F(ar_every) },
 	{ "pa.unk_every", K_INT, F(unk_every) },
+	{ "pa.sub_maxwnd_ports", K_DBL, F(sub_maxwnd_ports) },
 	{ "lb.sat_frac", K_DBL, F(sat_frac) },
 	{ "workload.mix_scheme", K_SCHEME, F(mix_scheme) },
 	{ "scheme", K_SCHEME, F(scheme) },
@@ -115,6 +116,7 @@ int cfg_defaults(struct sim_cfg *c)
 	c->map_ttl = 1 * PS_PER_MS;
 	c->ar_every = 4;
 	c->unk_every = 8;
+	c->sub_maxwnd_ports = 1.0;
 	c->sat_frac = 0.5;
 	c->mix_scheme = SCH_NSCC_REPS;
 	c->scheme = SCH_NSCC_REPS;
