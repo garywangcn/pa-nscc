@@ -147,3 +147,32 @@ TEST(test_skew_matches_config)
 	}
 	topo_free(t); sim_free(s);
 }
+
+static int delivered;
+static void count_deliver(void *ctx, int host, int port, struct pkt *p, simtime_t now)
+{
+	(void)ctx; (void)host; (void)port; (void)now;
+	delivered++;
+	free(p);
+}
+
+TEST(test_gray_drop_fraction)
+{
+	struct sim_cfg c = small_cfg();
+	c.spines = 2;
+	struct sim *s = sim_new();
+	struct topo *t = topo_build(&c, s);
+	topo_set_callbacks(t, count_deliver, NULL, NULL);
+	for (int sp = 0; sp < 2; sp++)
+		for (int tor = 2; tor <= 3; tor++)
+			topo_link_gray(t, sp, tor, 0.3);
+	delivered = 0;
+	for (int i = 0; i < 4000; i++) {
+		struct pkt *p = malloc(sizeof(*p));
+		*p = mk(0, 5, (uint16_t)(i % 256));
+		topo_host_send(t, 0, i % 2, p);
+	}
+	sim_run(s, 0);
+	CHECK(delivered > 0.65 * 4000 && delivered < 0.75 * 4000);
+	topo_free(t); sim_free(s);
+}

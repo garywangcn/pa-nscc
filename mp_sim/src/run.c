@@ -140,7 +140,11 @@ static void ev_fail(void *ctx, void *arg, simtime_t now)
 	const struct fail_ev *f = e->f;
 
 	(void)now;
-	if (f->kind == FAIL_HOST_LINK) {
+	if (f->kind == FAIL_HOST_TX) {
+		topo_host_tx_gray(R->t, f->host, f->port, e->up ? 0.0 : 1.0);
+	} else if (f->kind == FAIL_SPINE_GRAY) {
+		topo_link_gray(R->t, f->spine, f->tor, e->up ? 0.0 : f->drop_frac);
+	} else if (f->kind == FAIL_HOST_LINK) {
 		switch (e->what) {
 		case F_PHYS: topo_link_phys(R->t, f->host, f->port, e->up); break;
 		case F_HOSTDET: transport_host_port_state(R->tr, f->host, f->port, e->up); break;
@@ -186,6 +190,14 @@ static void failures(struct run *R)
 	for (int i = 0; i < R->c.n_fail; i++) {
 		const struct fail_ev *f = &R->c.fails[i];
 		simtime_t tor_det = add(f->t, f->detect_tor);
+
+		if (f->kind == FAIL_HOST_TX || f->kind == FAIL_SPINE_GRAY) {
+			/* gray: nothing detects it, routing never changes */
+			sched(R, f, f->t, F_PHYS, false);
+			if (f->restore != SIMTIME_NEVER)
+				sched(R, f, f->restore, F_PHYS, true);
+			continue;
+		}
 
 		sched(R, f, f->t, F_PHYS, false);
 		sched(R, f, add(f->t, f->detect_host), F_HOSTDET, false);

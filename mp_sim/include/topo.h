@@ -36,6 +36,9 @@ void topo_link_phys(struct topo *t, int host, int port, bool up);
 void topo_tor_local_route(struct topo *t, int host, int port, bool ok, enum fail_mode mode);
 void topo_spine_route(struct topo *t, int host, int port, bool up);
 void topo_tor_phys(struct topo *t, int tor, bool up);
+/* Gray failures: routing is unaffected. */
+void topo_link_gray(struct topo *t, int spine, int tor, double drop_frac);
+void topo_host_tx_gray(struct topo *t, int host, int port, double drop_frac);
 
 /* Observability. */
 uint64_t topo_rxq_bytes(const struct topo *t, int host, int port);	/* ToR->host queue */

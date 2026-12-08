@@ -10,7 +10,9 @@ enum scheme { SCH_ROCELAG, SCH_NSCC_OBL, SCH_NSCC_REPS, SCH_PA_MAP, SCH_PA_NSCC,
 enum hash_mode { HASH_INDEPENDENT, HASH_POLARIZED };
 enum ecn_mode { ECN_RED, ECN_STEP };
 enum wl_kind { WL_PERMUTATION, WL_ALLTOALL, WL_INCAST, WL_PAIR, WL_MIX };
-enum fail_kind { FAIL_HOST_LINK, FAIL_TOR };
+/* HOST_TX: host->ToR direction drops everything while the link looks up (never detected).
+ * SPINE_GRAY: Spine->ToR link drops a fraction of packets; routing stays up. */
+enum fail_kind { FAIL_HOST_LINK, FAIL_TOR, FAIL_HOST_TX, FAIL_SPINE_GRAY };
 enum fail_mode { FAILMODE_DROP, FAILMODE_DETOUR };
 enum coupling { COUPLE_LIA, COUPLE_UNIFORM, COUPLE_NONE };
 
@@ -18,7 +20,8 @@ struct fail_ev {
 	simtime_t t;			/* failure time */
 	simtime_t restore;		/* SIMTIME_NEVER = stays down */
 	enum fail_kind kind;
-	int host, port, tor;
+	int host, port, tor, spine;
+	double drop_frac;		/* SPINE_GRAY */
 	simtime_t detect_host;		/* delays after t; NEVER = one-sided */
 	simtime_t detect_tor;
 	simtime_t withdraw;		/* after ToR detection */

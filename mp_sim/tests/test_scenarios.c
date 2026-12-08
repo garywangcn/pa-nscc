@@ -84,3 +84,19 @@ TEST(test_cli_writes_csv)
 	CHECK(f != NULL);
 	fclose(f);
 }
+
+/* Baseline behavior: an undetected tx black hole on port 1 loses every
+ * packet whose EV maps to tx port 1; REPS keeps reusing those EVs after one
+ * RTT, so the PDC progresses slowly (it does not complete in 3 ms). */
+TEST(test_tx_blackhole_drops)
+{
+	struct sim_cfg c = small(SCH_NSCC_REPS);
+	struct run_result r;
+	struct fail_ev *f = &c.fails[c.n_fail++];
+	memset(f, 0, sizeof(*f));
+	f->t = 10 * PS_PER_US; f->restore = SIMTIME_NEVER; f->kind = FAIL_HOST_TX;
+	f->host = 0; f->port = 1;
+	CHECK(mp_run(&c, &r) == 0);
+	CHECK(r.drops > 0);
+	CHECK(r.pdcs == 1);
+}

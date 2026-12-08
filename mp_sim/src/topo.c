@@ -124,8 +124,8 @@ static void ev_tx_done(void *ctx, void *arg, simtime_t now)
 
 	l->busy = false;
 	l->tx_bytes += p->size;
-	if (!l->up)
-		drop(l->t, l, p);		/* serialized onto a dead link */
+	if (!l->up || (l->drop_frac > 0 && rng_unif(&l->t->rng) < l->drop_frac))
+		drop(l->t, l, p);		/* dead link or gray failure */
 	else
 		sim_at(l->t->s, now + l->prop, ev_arrive, l, p);
 	link_kick(l, now);
@@ -396,6 +396,16 @@ void topo_tor_phys(struct topo *t, int tor, bool up)
 		t->host_up[h * 2 + tor % 2].up = up;
 		t->tor_down[tor * t->hpp + i].up = up;
 	}
+}
+
+void topo_link_gray(struct topo *t, int spine, int tor, double drop_frac)
+{
+	t->spine_down[spine * t->T + tor].drop_frac = drop_frac;
+}
+
+void topo_host_tx_gray(struct topo *t, int host, int port, double drop_frac)
+{
+	t->host_up[host * 2 + port].drop_frac = drop_frac;
 }
 
 uint64_t topo_rxq_bytes(const struct topo *t, int host, int port)

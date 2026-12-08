@@ -24,6 +24,7 @@ struct link {
 	struct pktq q, hiq;
 	bool busy;
 	bool up;			/* physical state */
+	double drop_frac;		/* gray failure: fraction of packets silently dropped */
 	enum node_kind to_kind;
 	int to_id, to_port;
 	int host, hport;		/* for host NIC ports: owner, else -1 */

@@ -195,6 +195,7 @@ static int set_failure(struct sim_cfg *c, const char *f, const char *val, char *
 		else if (!strcmp(f, "withdraw_us")) e->withdraw = t;
 		else if (!strcmp(f, "bgp_us")) e->bgp = t;
 		else if (!strcmp(f, "mode")) e->mode = strcmp(val, "detour") ? FAILMODE_DROP : FAILMODE_DETOUR;
+		else if (!strcmp(f, "drop_frac")) e->drop_frac = v;
 		else {
 			snprintf(err, errlen, "unknown key failure.%s", f);
 			return -1;
@@ -253,7 +254,7 @@ static simtime_t us_or_never(toml_datum_t d, double dflt_us)
 
 static int load_failures(struct sim_cfg *c, toml_datum_t arr, char *err, size_t errlen)
 {
-	static const char *allowed[] = { "t_us", "restore_us", "kind", "host", "port", "tor",
+	static const char *allowed[] = { "t_us", "restore_us", "kind", "host", "port", "tor", "spine", "drop_frac",
 		"detect_host_us", "detect_tor_us", "withdraw_us", "bgp_us", "mode" };
 
 	if (arr.type != TOML_ARRAY) {
@@ -282,7 +283,15 @@ static int load_failures(struct sim_cfg *c, toml_datum_t arr, char *err, size_t 
 		f->t = us_or_never(toml_get(t, "t_us"), 0);
 		f->restore = us_or_never(toml_get(t, "restore_us"), -1);
 		v = toml_get(t, "kind");
-		f->kind = (v.type == TOML_STRING && !strcmp(v.u.s, "tor")) ? FAIL_TOR : FAIL_HOST_LINK;
+		f->kind = FAIL_HOST_LINK;
+		if (v.type == TOML_STRING && !strcmp(v.u.s, "tor"))
+			f->kind = FAIL_TOR;
+		else if (v.type == TOML_STRING && !strcmp(v.u.s, "host_tx"))
+			f->kind = FAIL_HOST_TX;
+		else if (v.type == TOML_STRING && !strcmp(v.u.s, "spine_gray"))
+			f->kind = FAIL_SPINE_GRAY;
+		f->spine = (int)num(toml_get(t, "spine"), 0);
+		f->drop_frac = num(toml_get(t, "drop_frac"), 0);
 		f->host = (int)num(toml_get(t, "host"), 0);
 		f->port = (int)num(toml_get(t, "port"), 0);
 		f->tor = (int)num(toml_get(t, "tor"), 0);
