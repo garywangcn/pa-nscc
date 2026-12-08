@@ -19,6 +19,7 @@
 #define MIN_MAPPED 8			/* fresh EVs per port before leaving learning mode */
 #define WIN_MIN 8			/* ACKs needed to trust a mark fraction */
 #define F_TXPROBE 1			/* psn sent on a suspected-dead tx port */
+#define TXP_EVS 4			/* reserved probe EVs per transmit port */
 
 /* ---------- shared EV -> receive-port map ---------- */
 
@@ -41,11 +42,13 @@ void *pa_dst_state_new(int ev_space)
 	memset(m->rho, -1, sizeof(m->rho));
 	for (int e = 0; e < EV_MAX; e++)
 		m->tau[e] = (uint8_t)(e % 2);
-	/* EVs n and n+1: transmit-port probes only, never data (one port per EV) */
-	if (ev_space + 1 < EV_MAX) {
-		m->tau[ev_space] = 0;
-		m->tau[ev_space + 1] = 1;
-	}
+	/* EVs n .. n+2*TXP_EVS-1: transmit-port probes only, never data; probe
+	 * EVs of port k have tau = k (one port per EV) and rotate, so a probe
+	 * does not depend on a single path. */
+	if (ev_space + 2 * TXP_EVS > EV_MAX)
+		abort();
+	for (int i = 0; i < 2 * TXP_EVS; i++)
+		m->tau[ev_space + i] = (uint8_t)(i % 2);
 	return m;
 }
 void pa_dst_state_free(void *st) { free(st); }
@@ -495,7 +498,7 @@ static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_param
 			p->st.probes++;
 			sp->probe = true;
 			need_ar(p, sp, AR_PROBE);
-			sp->ev = (uint16_t)(p->map->n + k);	/* dedicated probe EV, tau = k */
+			sp->ev = (uint16_t)(p->map->n + k + 2 * (int)(p->st.probes % TXP_EVS));
 			sp->port = (uint8_t)k;
 			return true;
 		}

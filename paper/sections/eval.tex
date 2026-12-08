@@ -13,8 +13,10 @@ and NSCC-REPS plus the timeout handling that \uespec{3.6.16.5} suggests
 when trimming is enabled, which avoids an EV that timed out or was inferred
 lost for a period long enough for routing to reconverge (1\,s) without a cap
 on the number of avoided EVs. NSCC-REPS+TO is the strongest
-specification-based baseline for failures, and we compare against it
-throughout. Where the specification leaves a choice we bind
+specification-based baseline for failures; without losses it behaves
+exactly like NSCC-REPS (identical results in the steady-state, skew and
+incast scenarios), so we show it where losses occur and NSCC-REPS
+elsewhere. Where the specification leaves a choice we bind
 $\tau(e)=e \bmod 2$, keep an eight-entry recycling ring, and infer loss from
 SACK with a three-RTT reordering window. Every data point is the mean over
 five seeds with 95\% confidence intervals; the suite has 915 runs. Unless
@@ -141,7 +143,10 @@ uniform coupling and 111\,Gb/s with linked (LIA) coupling, which gives the
 sub-window of the shared port a smaller increase; without coupling the
 flow keeps 46\,Gb/s. ORACLE, which steers toward the shorter queue but uses
 the same windows, leaves it 55\,Gb/s. Per-port windows thus move the
-allocation toward the fair one, and the coupling rule decides how far.
+allocation toward the fair one, and the coupling rule decides how far. The
+PDC pays for it: it sends 334\,Gb/s with uniform and 288\,Gb/s with LIA
+coupling, against 363\,Gb/s for NSCC-REPS, which takes the competitor's
+share.
 Figure~\ref{fig:eval-sens} shows that the result with uniform coupling
 holds for EV spaces of 64--512 (competitor 55--66\,Gb/s) and for values of
 \texttt{port\_mark\_frac} of 0.3--0.7 (62--66\,Gb/s).
@@ -200,12 +205,12 @@ rate on permutation traffic from 0.306 ACKs per data packet (NSCC-REPS) to
 rate to 0.369 and 0.347 without changing goodput (394\,Gb/s,
 Figure~\ref{fig:eval-arsens}), so the interval can be tuned to the NIC; a
 receiver that coalesced per ingress port would remove the extra ACKs. The
-port also makes each acknowledgement larger: an ACK\_CC header is 12+16
-bytes and an ACK\_CCX header 12+24 bytes (\uespec{3.5.10.8},
+port also makes each acknowledgement larger: an ACK\_CC header is 12+20
+bytes and an ACK\_CCX header 12+28 bytes (\uespec{3.5.10.8},
 \uespec{3.5.10.9}), 8 bytes more per ACK. Counting these PDS headers only,
-against 4\,KB data packets, acknowledgements use about 0.20\% of the data
-rate in the reverse direction for NSCC-REPS (0.306 ACK\_CC per packet) and
-0.36\% for \panscc{} (0.423 ACK\_CCX per packet); lower-layer headers add
+against 4200-byte data packets, acknowledgements use about 0.23\% of the
+data rate in the reverse direction for NSCC-REPS (0.306 ACK\_CC per packet)
+and 0.40\% for \panscc{} (0.423 ACK\_CCX per packet); lower-layer headers add
 the same cost per ACK to both, and the packet rate the NIC must process, not the bytes,
 is the real cost. NACKs are sent only for trimmed packets, which are rare
 in steady state. In the incast scenario, \panscc{} trims more packets at the

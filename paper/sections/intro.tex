@@ -78,13 +78,14 @@ suggests when trimming is enabled. \panscc{} removes the cost of
 receive-port skew (399 instead of 226\,Gb/s at 90/10); keeps a PDC at the
 remaining port's capacity through a receive-port failure, where the
 baseline dips to 20\,Gb/s for about 200\,$\mu$s; reaches 196--201 instead
-of 166--188\,Gb/s under undetected black holes in either direction; and
-leaves a single-path flow on a shared receive port 66--111\,Gb/s of its
-fair 100 instead of 36. The baseline's long retirement handles gray
+of 166--188\,Gb/s under undetected black holes in either direction; and,
+with uniform coupling, leaves a single-path flow on a shared receive port
+66\,Gb/s of its fair 100 instead of 36 (111 with linked coupling). The baseline's long retirement handles gray
 failures slightly better (399 against 392\,Gb/s at 50\% loss). \panscc{}
 matches NSCC in steady state; it does not remove the capacity lost to fully
-correlated hashing, and its per-port windows raise the p99 completion time
-of short bursts into a shared port by up to 28\%.
+correlated hashing and is 4\% below NSCC there, and its per-port windows
+raise the p99 completion time of short bursts into a shared port by up to
+28\% (34\% with linked coupling).
 Building
 the simulator also exposed two practical requirements for multi-port
 operation: per-port acknowledgement requests, and coupled increases that

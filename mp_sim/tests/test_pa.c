@@ -578,7 +578,18 @@ TEST(test_tx_probe_uses_dedicated_ev)
 	uint32_t psn; uint16_t ev; int port;
 	CHECK(next_probe_pkt(&u, t + 3 * RTT, &psn, &ev, &port));
 	CHECK(port == 1);
-	CHECK(ev == u.c.ev_space + 1);			/* never used for data */
+	CHECK(ev >= u.c.ev_space && ev % 2 == 1);	/* reserved, never used for data */
+	/* the next probes rotate over several reserved EVs (not a single path) */
+	uint16_t seen[4] = { ev, 0, 0, 0 };
+	int distinct = 1;
+	for (int k = 1; k < 4; k++) {
+		CHECK(next_probe_pkt(&u, t + (3 + 3 * (simtime_t)k) * RTT, &psn, &seen[k], &port));
+		CHECK(port == 1 && seen[k] >= u.c.ev_space && seen[k] % 2 == 1);
+		int dup = 0;
+		for (int j = 0; j < k; j++) dup |= seen[j] == seen[k];
+		distinct += !dup;
+	}
+	CHECK(distinct >= 2);
 	freeu(&u);
 }
 

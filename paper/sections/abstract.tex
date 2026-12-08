@@ -23,13 +23,14 @@ packet-level simulation of a Leaf-Spine fabric, we compare it with NSCC
 using the timeout-based entropy retirement that the specification suggests.
 The largest gain is under receive-port skew: when 90\% of the entropy
 values hash to one receive port, \panscc{} sends 399 instead of 226\,Gb/s.
-Under failures the gain is smaller but consistent: after a receive-port
-failure \panscc{} never drops below 195\,Gb/s while the baseline dips to
-20\,Gb/s for about 200\,$\mu$s, and under undetected black holes it reaches
-196--201 instead of 166--188\,Gb/s; under gray failures the baseline's
-long retirement does slightly better. Per-port windows leave a single-path
-flow on a shared receive port 66--111\,Gb/s of its fair 100 instead of
-36, depending on the coupling rule, at a cost of up to 28\% higher p99
+Under failures the gain is smaller: after a hard receive-port failure,
+\panscc{} never drops below 195\,Gb/s while the baseline dips to 20\,Gb/s
+for about 200\,$\mu$s, after which both send at the remaining port's
+capacity; under undetected black holes it reaches 196--201 instead of
+166--188\,Gb/s; under gray failures the baseline's long retirement does
+slightly better. With uniform coupling, per-port windows leave a
+single-path flow on a shared receive port 66\,Gb/s of its fair 100 instead
+of 36 (111 with linked coupling), at a cost of up to 28\% (34\%) higher p99
 completion time for short bursts into that port; in steady state \panscc{}
-matches NSCC.
+matches NSCC, and under fully correlated hashing it is 4\% below it.
 \end{abstract}

@@ -172,6 +172,16 @@ R -> A when EVs report rx_port = r again and fresh mapped(r) >= 8 ; any -> L on 
       drops 9-23 us.
 - [x] Minors depending on numbers: polarization "partly", incast ablations from the suite.
 
+## Deferred minors from the plan-4 final review (2026-12-08)
+- [ ] NSCC-REPS+TO retirement not gated on trim (no no-trim runs use it).
+- [ ] evpool_marked_frac counts retired EVs in the denominator.
+- [ ] ccc_base: explicit scheme checks instead of `!= NSCC_OBL`.
+- [ ] Shared tx_dead with per-PDC probe timers (N x probes, per-PDC stats under-report).
+- [ ] PDC B stays DEAD when PDC A goes ROUTED and clears shared entries.
+- [ ] test_reps_to_retires_timed_out_ev does not check reuse after expiry.
+- [ ] NSCC-REPS+TO not in the polar scenario; to_retire sensitivity sweep.
+(ACK overhead resolved: ACK_CC 32 B, ACK_CCX 40 B -> 0.23% vs 0.40%, in results_numbers.)
+
 ## Notes (2026-12-07)
 - Micro-incast experiment: implemented as the receive-port skew scenarios (one PDC, total =
   receiver capacity; and full fabric). The "time above ECN threshold" metric was dropped:

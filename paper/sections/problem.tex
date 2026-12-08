@@ -215,8 +215,8 @@ the PDC's packets exactly but keeps one window, leaves it 6\,Gb/s. Disabling
 the 50\% saturation rule does not change NSCC-REPS (363\,Gb/s either way).
 A sprayed PDC on a dual-homed receiver is thus not throttled by the busier
 port, as one might expect, but starves whatever else uses that port.
-\panscc{} leaves the competitor 66--111\,Gb/s, depending on how its per-port
-windows are coupled (\S\ref{sec:eval-shared}).
+\panscc{} leaves the competitor 66\,Gb/s with uniform and 111\,Gb/s with
+linked coupling of its per-port windows (\S\ref{sec:eval-shared}).
 
 \datafig{motiv}{One long PDC to a receiver whose port~1 is shared with a
 single-path flow. Dashed: fair PDC share $c_0+c_1$; dotted: fair share of
