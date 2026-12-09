@@ -62,13 +62,19 @@ int evpool_next_oblivious(struct evpool *p, ev_ok_fn ok, void *arg)
 
 double evpool_marked_frac(const struct evpool *p, simtime_t now)
 {
-	int m = 0;
+	int m = 0, n = 0;
 
-	if (!p->n)
-		return 0;
-	for (int i = 0; i < p->n; i++)
-		m += p->skip_until[p->evs[i]] > now;
-	return (double)m / p->n;
+	/* over the EVs not retired: a retired EV is neither usable nor a sign
+	 * of congestion, so it does not dilute the saturation rule */
+	for (int i = 0; i < p->n; i++) {
+		uint16_t ev = p->evs[i];
+
+		if (p->retire_until[ev] > now)
+			continue;
+		n++;
+		m += p->skip_until[ev] > now;
+	}
+	return n ? (double)m / n : 0;
 }
 
 int evpool_next_reps(struct evpool *p, simtime_t now, ev_ok_fn ok, void *arg)

@@ -309,9 +309,14 @@ entries to unknown, since a new transmit port generally changes the receive
 port. If the host does not notice, the inference above finds it. Rebound and
 aged EVs are relearned: one packet in every \texttt{unk\_every} (8) is sent
 on an unknown EV with AR set, under the aggregate window. A probe of a
-suspected transmit port uses one of two EVs reserved for that purpose,
-one per port, which never carry other data, so the one-port-per-EV rule
-holds for probes as well. Because $\tau$ is shared per destination, one
-PDC's inference applies to all PDCs to that destination.
+suspected transmit port uses one of eight EVs reserved for that purpose,
+four per port, which never carry other data, so the one-port-per-EV rule
+holds for probes as well; successive probes rotate over the four, so a
+probe does not depend on a single path. The map, $\tau$, the inferred
+transmit-port state and its probe schedule are shared per destination: one
+PDC's inference applies to all PDCs to that destination, and one probe
+stream serves them all. A PDC whose receive port is dead but has no entries
+left, because another PDC has seen routing converge and reset them, moves
+to the routed state as well.
 
 \input{figs/fig12-drift-fsm}

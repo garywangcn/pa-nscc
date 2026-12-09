@@ -19,7 +19,7 @@ incast scenarios), so we show it where losses occur and NSCC-REPS
 elsewhere. Where the specification leaves a choice we bind
 $\tau(e)=e \bmod 2$, keep an eight-entry recycling ring, and infer loss from
 SACK with a three-RTT reordering window. Every data point is the mean over
-five seeds with 95\% confidence intervals; the suite has 915 runs. Unless
+five seeds with 95\% confidence intervals; the suite has 965 runs. Unless
 stated otherwise, \panscc{} uses uniform coupling (\S\ref{sec:eval-fair}).
 
 \begin{table}[t]
@@ -72,6 +72,11 @@ not the convergence period: about 25\,Gb/s on average when BGP converges
 after 1\,ms, and nothing measurable when it takes 100\,ms or more. After
 convergence, the first probe or ACK that reports a dead port's EV on the
 other port moves the port to the routed-away state, and probing stops.
+The 1\,s retirement does not handicap NSCC-REPS+TO: any retirement of 3\,ms
+or more gives the same 176\,Gb/s with 1\,ms convergence, and 30\,ms or more
+the same 198\,Gb/s with 10\,ms convergence. Only a retirement shorter than
+convergence hurts it (106 and 144\,Gb/s with 300\,$\mu$s), because the EVs
+return while they still lead to the failed port.
 
 \datafig{fail}{Hard failure of the link to receive port~1. Left: goodput
 around the failure (BGP converges after 1\,ms). Right: mean goodput between
@@ -185,8 +190,8 @@ two receive ports within 0.5\% of each other at the 99th percentile and
 distribution of the receive-port imbalance per host.}{fig:eval-steady}
 
 When the ToR and Spine hash stages are fully correlated, every scheme loses
-about a third of its goodput (Figure~\ref{fig:eval-polar}): NSCC-REPS and
-PA-MAP fall to 247--248\,Gb/s, ORACLE to 245\,Gb/s and \panscc{} to
+about a third of its goodput (Figure~\ref{fig:eval-polar}): NSCC-REPS,
+NSCC-REPS+TO and PA-MAP fall to 247--248\,Gb/s, ORACLE to 245\,Gb/s and \panscc{} to
 239\,Gb/s. Half of the Spine$\rightarrow$ToR links carry no traffic
 (Figure~\ref{fig:polarization}) and no EV can reach them; the remedy is
 independent hashing per tier, as HPN's dual-plane design

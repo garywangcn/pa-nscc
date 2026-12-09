@@ -32,6 +32,8 @@ struct pa_map {
 	simtime_t seen[EV_MAX];		/* last time an ACK/NACK confirmed rho */
 	uint8_t tau[EV_MAX];
 	bool tx_dead[2];		/* inferred from timeouts */
+	simtime_t tx_next_probe[2];	/* one probe stream per destination */
+	uint32_t tx_probes;		/* rotates the reserved probe EVs */
 };
 
 void *pa_dst_state_new(int ev_space)
@@ -84,7 +86,6 @@ struct pa {
 	struct nscc agg;		/* PA-MAP */
 	struct evpool pool[2], unk;
 	bool tx_host_up[2];		/* host's own view of its ports */
-	simtime_t tx_next_probe[2];
 	simtime_t q_until[EV_MAX];	/* scattered-timeout quarantine */
 	simtime_t rtt;
 	double mtu, unk_inflight;
@@ -318,7 +319,7 @@ static void infer(struct pa *p, simtime_t now)
 		    !(p->dead[0] || p->dead[1])) {
 			p->map->tx_dead[k] = p->st.tx_dead[k] = true;
 			p->st.tx_dead_events++;
-			p->tx_next_probe[k] = now + probe_iv(p);
+			p->map->tx_next_probe[k] = now + probe_iv(p);
 			set_tau_from_state(p);
 		}
 	}
@@ -352,6 +353,30 @@ static void grp_ack(struct pa *p, int g, bool revive, simtime_t now)
 		p->g[g].dead = p->st.grp_dead[g] = false;
 }
 
+/* DEAD(r) -> ROUTED: stop probing r, forget the silence of r's groups and
+ * the (shared) entries mapped to r, which routing no longer delivers there. */
+static void to_routed(struct pa *p, int r)
+{
+	p->dead[r] = p->st.dead[r] = false;
+	p->routed[r] = p->st.routed[r] = true;
+	p->st.routed_events++;
+	for (int k = 0; k < 2; k++) {
+		p->g[2 * k + r] = (struct grp){ 0 };
+		p->st.grp_dead[2 * k + r] = false;
+	}
+	for (int e = 0; e < p->map->n; e++)
+		if (p->map->rho[e] == r)
+			p->map->rho[e] = -1;
+}
+
+static bool any_mapped(const struct pa *p, int r)
+{
+	for (int e = 0; e < p->map->n; e++)
+		if (p->map->rho[e] == r)
+			return true;
+	return false;
+}
+
 /* Receive-port transitions driven by the ingress port an ACK/NACK reports
  * for its triggering packet (paper §4.6, Fig. FSM):
  *   DEAD/ROUTED(r) -> ALIVE    when a packet is reported on r;
@@ -370,19 +395,8 @@ static void rx_report(struct pa *p, uint16_t ev, int rep)
 	if (ev >= p->map->n)
 		return;
 	raw = p->map->rho[ev];
-	if (raw >= 0 && raw != rep && p->dead[raw]) {
-		p->dead[raw] = p->st.dead[raw] = false;
-		p->routed[raw] = p->st.routed[raw] = true;
-		p->st.routed_events++;
-		for (int k = 0; k < 2; k++)	/* forget the silence of r's groups */
-		{
-			p->g[2 * k + raw] = (struct grp){ 0 };
-			p->st.grp_dead[2 * k + raw] = false;
-		}
-		for (int e = 0; e < p->map->n; e++)
-			if (p->map->rho[e] == raw)
-				p->map->rho[e] = -1;
-	}
+	if (raw >= 0 && raw != rep && p->dead[raw])
+		to_routed(p, raw);
 }
 
 static void quarantine(struct pa *p, uint16_t ev, simtime_t now)
@@ -478,6 +492,13 @@ static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_param
 		if (p->dead[i] && now >= p->next_probe[i]) {
 			struct okarg oa = { p, i, mask, now };
 
+			/* another PDC to this destination saw routing converge away
+			 * from i and cleared the shared entries: follow it */
+			if (p->s != SCH_ORACLE && !any_mapped(p, i)) {
+				to_routed(p, i);
+				continue;
+			}
+
 			e = evpool_next_oblivious(&p->pool[i], ok_port, &oa);
 			if (e >= 0) {
 				p->next_probe[i] = now + probe_iv(p);
@@ -491,14 +512,14 @@ static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_param
 			}
 		}
 	for (int k = 0; k < 2 && sp->new_data; k++)
-		if (p->map->tx_dead[k] && p->tx_host_up[k] && now >= p->tx_next_probe[k] && ((mask >> k) & 1)) {
-			/* send on port k with any EV; the ACK only tells whether k works */
-			p->tx_next_probe[k] = now + probe_iv(p);
+		if (p->map->tx_dead[k] && p->tx_host_up[k] && now >= p->map->tx_next_probe[k] && ((mask >> k) & 1)) {
+			/* send on port k with a reserved EV; the ACK only tells whether k works */
+			p->map->tx_next_probe[k] = now + probe_iv(p);
 			p->pending = (struct psninfo){ -1, -1, F_TXPROBE };
 			p->st.probes++;
 			sp->probe = true;
 			need_ar(p, sp, AR_PROBE);
-			sp->ev = (uint16_t)(p->map->n + k + 2 * (int)(p->st.probes % TXP_EVS));
+			sp->ev = (uint16_t)(p->map->n + k + 2 * (int)(p->map->tx_probes++ % TXP_EVS));
 			sp->port = (uint8_t)k;
 			return true;
 		}
@@ -791,7 +812,14 @@ struct ccc *ccc_pa_new(enum scheme s, const struct ccc_env *env)
 	return &p->c;
 }
 
-void pa_get_stats(struct ccc *c, struct pa_stats *st) { *st = ((struct pa *)c)->st; }
+void pa_get_stats(struct ccc *c, struct pa_stats *st)
+{
+	const struct pa *p = (const struct pa *)c;
+
+	*st = p->st;
+	for (int k = 0; k < 2; k++)	/* tx state is per destination (shared) */
+		st->tx_dead[k] = p->map->tx_dead[k];
+}
 double pa_sub_cwnd(struct ccc *c, int r) { return ((struct pa *)c)->sub[r].cwnd; }
 double pa_sub_inflight(struct ccc *c, int r) { return ((struct pa *)c)->sub[r].inflight; }
 const struct nscc *pa_sub(struct ccc *c, int r) { return &((struct pa *)c)->sub[r]; }

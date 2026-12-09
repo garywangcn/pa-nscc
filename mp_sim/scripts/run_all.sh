@@ -42,8 +42,8 @@ for k in 0.5 0.65 0.75 0.9; do
 	job skew "$SP" k$k --set topo.rx_skew=$k
 	job skewperm "$SP" k$k --set topo.rx_skew=$k --set sample_interval_us=20
 done
-job polar "nscc-reps pa-map pa-nscc oracle" independent
-job polar "nscc-reps pa-map pa-nscc oracle" polarized --set topo.hash_mode=polarized
+job polar "nscc-reps nscc-reps-to pa-map pa-nscc oracle" independent
+job polar "nscc-reps nscc-reps-to pa-map pa-nscc oracle" polarized --set topo.hash_mode=polarized
 # gray failure on one Spine->ToR link, and an undetected tx black hole
 for d in 0.01 0.1 0.5; do
 	job gray "$SP" d$d --set failure.drop_frac=$d
@@ -64,6 +64,14 @@ fail_job() {	# <list> <bgp_us> <sample_us>
 		--set workload.flow_bytes=$bytes --set sample_interval_us=$smp
 }
 fail_job "$LIST" 1000 5
+# sensitivity of NSCC-REPS+TO to its retirement time (default 1 s)
+for b in 1000 10000; do
+	for tr in 300 3000 30000 300000; do
+		dur=$((1000 + b + 2000)); smp=$(( b == 1000 ? 5 : 20 ))	# as the default runs
+		job failure "nscc-reps-to" bgp$b-tr$tr --set failure.bgp_us=$b --set duration_us=$dur \
+			--set workload.flow_bytes=$((dur * 50000)) --set sample_interval_us=$smp --set lb.to_retire_us=$tr
+	done
+done
 fail_job "$LIST" 10000 20
 fail_job "$LONG" 100000 100
 fail_job "$LONG" 1000000 100

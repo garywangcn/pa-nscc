@@ -14,7 +14,11 @@ struct base {
 	uint8_t fixed_port;
 	simtime_t rtt, to_retire;
 	double mtu, ack_trig;
+	bool trim;
 };
+
+/* schemes that use REPS (UE 1.1 3.6.16.4) for EV selection */
+static bool uses_reps(enum scheme s) { return s == SCH_NSCC_REPS || s == SCH_NSCC_REPS_TO; }
 
 static bool port_ok(void *arg, uint16_t ev) { return (*(uint8_t *)arg >> (ev % 2)) & 1; }
 
@@ -36,8 +40,8 @@ static bool b_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_params
 		sp->ev = b->fixed_ev;
 		return true;
 	}
-	e = b->s != SCH_NSCC_OBL ? evpool_next_reps(&b->pool, now, port_ok, &mask)
-				  : evpool_next_oblivious(&b->pool, port_ok, &mask);
+	e = uses_reps(b->s) ? evpool_next_reps(&b->pool, now, port_ok, &mask)
+			    : evpool_next_oblivious(&b->pool, port_ok, &mask);
 	if (e < 0)
 		return false;
 	sp->ev = (uint16_t)e;
@@ -56,7 +60,7 @@ static void b_ack(struct ccc *c, const struct ack_info *a, simtime_t now)
 	struct base *b = (struct base *)c;
 
 	nscc_on_ack(&b->n, a->newly_rcvd, a->m, a->rtt, PS_TO_S(now));
-	if (b->s != SCH_NSCC_OBL)
+	if (uses_reps(b->s))
 		evpool_feedback(&b->pool, a->trig_ev, a->m, now, b->rtt);
 }
 
@@ -68,12 +72,13 @@ static void b_loss(struct ccc *c, const struct loss_info *l, simtime_t now)
 		nscc_on_nack(&b->n, l->r->bytes, true, -1, PS_TO_S(now));
 	else
 		nscc_on_inferred_loss(&b->n, l->r->bytes);
-	if (b->s != SCH_NSCC_OBL)
+	if (uses_reps(b->s))
 		evpool_feedback(&b->pool, l->r->ev, true, now, b->rtt);
 	/* UE 1.1 §3.6.16.5: with trimming, congestion is reported by NACKs, so a
 	 * timeout or inferred loss points at a failure; avoid the EV until routing
-	 * has reconverged. No cap: the "too many EVs" caution is for no trimming. */
-	if (b->s == SCH_NSCC_REPS_TO && !l->trimmed)
+	 * has reconverged. No cap: the "too many EVs" caution is for no trimming.
+	 * Without trimming a timeout may be congestion: no retirement (plain REPS). */
+	if (b->s == SCH_NSCC_REPS_TO && b->trim && !l->trimmed)
 		evpool_retire(&b->pool, l->r->ev, now + b->to_retire);
 }
 
@@ -101,6 +106,7 @@ struct ccc *ccc_base_new(enum scheme s, const struct ccc_env *env)
 	b->s = s;
 	b->rtt = env->base_rtt;
 	b->to_retire = env->cfg->to_retire;
+	b->trim = env->cfg->trim;
 	b->mtu = env->mtu;
 	b->ack_trig = env->cfg->ack_every * env->mtu;	/* ACK_Gen_Trigger */
 	rng_seed(&r, env->seed);

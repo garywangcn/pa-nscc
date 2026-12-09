@@ -84,3 +84,16 @@ TEST(test_retired_evs_never_chosen_by_fallback)
 	for (int ev = 0; ev < 16; ev += 2) evpool_retire(&p, (uint16_t)ev, 1000000);	/* all even EVs */
 	for (int i = 0; i < 32; i++) CHECK(evpool_next_reps(&p, 10, even_ok, NULL) < 0);
 }
+
+TEST(test_marked_frac_excludes_retired)
+{
+	struct evpool p;
+	mkpool(&p, 16);
+	for (int ev = 0; ev < 8; ev++) evpool_retire(&p, (uint16_t)ev, 1000000);
+	for (int ev = 8; ev < 12; ev++) evpool_feedback(&p, (uint16_t)ev, true, 0, 1000);
+	/* 4 of the 8 usable EVs are marked: saturated, although only 4/16 overall */
+	CHECK_NEAR(evpool_marked_frac(&p, 10), 0.5, 1e-9);
+	/* a retired EV that is also marked counts in neither term */
+	evpool_feedback(&p, 0, true, 0, 1000);
+	CHECK_NEAR(evpool_marked_frac(&p, 10), 0.5, 1e-9);
+}

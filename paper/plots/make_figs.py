@@ -250,6 +250,13 @@ def fig_fail():
             outs.append(o)
             note(f"failure.{s}.bgp{b // 1000}ms.outage_gbps", f"{o:.0f}")
         axs[1].plot([b / 1000 for b in BGPS], outs, marker="o", ms=2.5, color=COLOR[s])
+    # NSCC-REPS+TO sensitivity to its retirement time (default 1 s)
+    for b in (1000, 10000):
+        for tr in (300, 3000, 30000, 300000):
+            rs = runs("failure", "nscc-reps-to", f"bgp{b}-tr{tr}")
+            if rs:
+                o = mean_ci([window_gbps(d, 2, FAIL_T, FAIL_T + b) for d in rs])[0]
+                note(f"failure.nscc-reps-to.bgp{b // 1000}ms.tr{tr}us.outage_gbps", f"{o:.0f}")
     axs[0].set_xlim(-100, 1500)
     axs[0].set_xlabel("time since failure ($\\mu$s)")
     axs[0].set_ylabel("PDC goodput (Gb/s)")
@@ -391,7 +398,7 @@ def fig_arsens():
 
 
 def fig_polar():
-    ss = ["nscc-reps", "pa-map", "pa-nscc", "oracle"]
+    ss = ["nscc-reps", "nscc-reps-to", "pa-map", "pa-nscc", "oracle"]
     fig, ax = plt.subplots(figsize=(3.3, 1.8))
     v, e = {}, {}
     for tag in ["independent", "polarized"]:

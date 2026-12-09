@@ -126,17 +126,20 @@
 - [x] Verify in the body text: SHIFT's statement on dual-port NICs / dual-ToR cost;
       Multi-Plane HyperX "requires NICs to spray across ports".
 - [x] Author to confirm presenting "ingress port in ACK" as own design.
-- [ ] Final independent review of the simulator (plan 2) and the updated paper text.
+- [x] Final independent review of the simulator (plan 2) and the updated paper text (done in plan 4).
 
 ## ACK_CCX / NACK_CCX overhead (raised 2026-12-07)
-- [x] §6.5: besides ACK count (+40%: 0.306 -> 0.427 ACK/pkt), report the per-ACK size increase
-      ACK_CC (12+16 B) -> ACK_CCX (12+24 B), ~+8 B/ACK: reverse bytes ~0.47% -> ~0.73% of data
-      (64 B wire ACK assumed).
+- [x] §6.5: besides ACK count (0.306 -> 0.423 ACK/pkt), report the per-ACK size: NSCC-REPS sends
+      every ACK as ACK_CC (12+20 = 32 B), PA-NSCC every ACK as ACK_CCX (12+28 = 40 B)
+      (UE 1.1 §3.5.10.8/9): PDS-header bytes 0.23% -> 0.40% of data (4200 B packets);
+      lower-layer headers are the same per ACK for both.
 - [x] Report NACK (= trim) counts: steady state negligible (PA-NSCC 0, NSCC-REPS 0.0001/pkt);
       incast M=8 with shared port PA-NSCC 0.103 vs NSCC-REPS 0.060 NACK/pkt (+70%), same cause
       as the burst-FCT cost (coupled per-port sub-windows).
-- [ ] Optionally model ACK sizes per format in mp_sim (ACK_CC vs ACK_CCX, NACK vs NACK_CCX) and
-      rerun the affected scenarios.
+- [x] Model ACK sizes per format in mp_sim: not needed. Each scheme uses one format for all ACKs
+      (baseline ACK_CC, PA-NSCC ACK_CCX; NACKs likewise NACK / NACK_CCX), so the byte overhead
+      is exactly ACK count x header size; the reverse path is < 1% loaded, so the size has no
+      effect on the forward results. (decided 2026-12-08)
 - [x] Note rx_trims counts trims at ToR->host ports only.
 
 ## Receive-port state machine (raised 2026-12-07)
@@ -173,20 +176,20 @@ R -> A when EVs report rx_port = r again and fresh mapped(r) >= 8 ; any -> L on 
 - [x] Minors depending on numbers: polarization "partly", incast ablations from the suite.
 
 ## Deferred minors from the plan-4 final review (2026-12-08)
-- [ ] NSCC-REPS+TO retirement not gated on trim (no no-trim runs use it).
-- [ ] evpool_marked_frac counts retired EVs in the denominator.
-- [ ] ccc_base: explicit scheme checks instead of `!= NSCC_OBL`.
-- [ ] Shared tx_dead with per-PDC probe timers (N x probes, per-PDC stats under-report).
-- [ ] PDC B stays DEAD when PDC A goes ROUTED and clears shared entries.
-- [ ] test_reps_to_retires_timed_out_ev does not check reuse after expiry.
-- [ ] NSCC-REPS+TO not in the polar scenario; to_retire sensitivity sweep.
+- [x] NSCC-REPS+TO retirement not gated on trim (no no-trim runs use it).
+- [x] evpool_marked_frac counts retired EVs in the denominator.
+- [x] ccc_base: explicit scheme checks instead of `!= NSCC_OBL`.
+- [x] Shared tx_dead with per-PDC probe timers (N x probes, per-PDC stats under-report).
+- [x] PDC B stays DEAD when PDC A goes ROUTED and clears shared entries.
+- [x] test_reps_to_retires_timed_out_ev does not check reuse after expiry.
+- [x] NSCC-REPS+TO not in the polar scenario; to_retire sensitivity sweep.
 (ACK overhead resolved: ACK_CC 32 B, ACK_CCX 40 B -> 0.23% vs 0.40%, in results_numbers.)
 
 ## Notes (2026-12-07)
 - Micro-incast experiment: implemented as the receive-port skew scenarios (one PDC, total =
   receiver capacity; and full fabric). The "time above ECN threshold" metric was dropped:
   NSCC operates above the ECN start threshold by design whenever the link is full.
-- FANcY (SIGCOMM 2022) not cited: its pages could not be verified. arXiv 2605.03702 is
+- FANcY (SIGCOMM 2022): verified from the author's PDF and cited in §8 (related work). arXiv 2605.03702 is
   SpraySense (NSDI 2027), not "SprayCheck".
 - Burst FCT gap and full-polarization deficit: caused by coupled per-port sub-windows at
   shared bottlenecks (PA-MAP matches the baseline); documented, not fixed.

@@ -411,6 +411,20 @@ TEST(test_reps_to_retires_timed_out_ev)
 	}
 	CHECK(hit == 0);
 	CHECK(hit2 > 0);
+	/* after the retirement expires (1 s) the EV is used again */
+	int after = 0;
+	for (int i = 0; i < 2000; i++) {
+		struct send_params sp = { .new_data = true };
+		simtime_t t = 10 * RTT + u.c.to_retire + (simtime_t)(i + 1) * PS_PER_US;
+		if (!u.cc->ops->get_send_params(u.cc, 3, t, &sp))
+			continue;
+		u.cc->ops->on_send(u.cc, next_psn, sp.ev, sp.port, 4200, t);
+		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false };
+		struct ack_info a = { &ra, 1, sp.ev, sp.port, true, 0, 4200, 5e-6 };
+		u.cc->ops->on_ack(u.cc, &a, t);
+		after += sp.ev == ev;
+	}
+	CHECK(after > 0);
 	freeu(&u);
 }
 
@@ -610,5 +624,78 @@ TEST(test_shared_tau_across_pdcs)
 	}
 	CHECK(on1 == 0);				/* PDC 2 uses PDC 1's tx inference */
 	c2->ops->free(c2);
+	freeu(&u);
+}
+
+/* ---- deferred minors of plan 4 ---- */
+
+TEST(test_reps_to_off_without_trim)
+{
+	struct u u = mku_trim(SCH_NSCC_REPS_TO, false, false);
+	uint16_t ev = 0;
+	next_psn = 0;
+	send1(&u, 0, &ev);
+	struct resolved r = { 0, ev, (uint8_t)(ev % 2), 4200, 0, false };
+	struct loss_info l = { &r, false, true, -1, false };
+	u.cc->ops->on_loss(u.cc, &l, 10 * RTT);
+	int hit = 0;
+	for (int i = 0; i < 2000; i++) {
+		struct send_params sp = { .new_data = true };
+		simtime_t t = 20 * RTT + (simtime_t)i * PS_PER_US;
+		if (!u.cc->ops->get_send_params(u.cc, 3, t, &sp))
+			continue;
+		u.cc->ops->on_send(u.cc, next_psn, sp.ev, sp.port, 4200, t);
+		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false };
+		struct ack_info a = { &ra, 1, sp.ev, sp.port, true, 0, 4200, 5e-6 };
+		u.cc->ops->on_ack(u.cc, &a, t);
+		hit += sp.ev == ev;
+	}
+	CHECK(hit > 0);		/* without trimming a timeout may be congestion: no retirement */
+	freeu(&u);
+}
+
+TEST(test_tx_probe_timer_shared_across_pdcs)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct ccc_env env = { &u.c, NULL, RTT, 25e9, 4200, 1, 0, 1, 8, u.map, -1 };
+	struct u u2 = u;
+	struct pa_stats st;
+	simtime_t t = 0;
+	u2.cc = ccc_new(SCH_PA_NSCC, &env);
+	next_psn = 0;
+	rounds(&u, 8, not_tx1, &t);
+	pa_get_stats(u2.cc, &st);
+	CHECK(st.tx_dead[1]);				/* PDC 2 reports the shared state */
+	uint32_t psn; uint16_t ev; int port;
+	t += 3 * RTT;
+	CHECK(next_probe_pkt(&u, t, &psn, &ev, &port) && port == 1);
+	CHECK(!next_probe_pkt(&u2, t, &psn, &ev, &port));	/* one probe per destination */
+	u2.cc->ops->free(u2.cc);
+	freeu(&u);
+}
+
+TEST(test_dead_pdc_follows_routed_peer)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct ccc_env env = { &u.c, NULL, RTT, 25e9, 4200, 1, 0, 1, 8, u.map, -1 };
+	struct u u2 = u;
+	struct pa_stats st;
+	u2.cc = ccc_new(SCH_PA_NSCC, &env);
+	simtime_t t = kill_rx1(&u2);
+	t = kill_rx1(&u);
+	pa_get_stats(u2.cc, &st);
+	CHECK(st.dead[1]);
+	t += 3 * RTT;
+	uint32_t psn; uint16_t ev; int port;
+	CHECK(next_probe_pkt(&u, t, &psn, &ev, &port));
+	ack_psn1(&u, psn, ev, port, 0, t + RTT / 2);	/* PDC 1: routing converged */
+	pa_get_stats(u.cc, &st);
+	CHECK(st.routed[1]);
+	/* PDC 2 has no entries of port 1 left to probe: it follows into ROUTED */
+	t += 3 * RTT;
+	CHECK(!next_probe_pkt(&u2, t, &psn, &ev, &port) || pa_map_get(u.map, ev) != 1);
+	pa_get_stats(u2.cc, &st);
+	CHECK(st.routed[1] && !st.dead[1]);
+	u2.cc->ops->free(u2.cc);
 	freeu(&u);
 }
