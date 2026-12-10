@@ -77,11 +77,10 @@ We compare against NSCC with the timeout-based EV retirement that UE~1.1
 suggests when trimming is enabled. \panscc{} removes the cost of
 receive-port skew (399 instead of 226\,Gb/s at 90/10); keeps a PDC at the
 remaining port's capacity through a receive-port failure, where the
-baseline dips to 20\,Gb/s for about 200\,$\mu$s; reaches 196--201 instead
-of 166--188\,Gb/s under undetected black holes in either direction; and,
-with uniform coupling, leaves a single-path flow on a shared receive port
-66\,Gb/s of its fair 100 instead of 36 (111 with linked coupling). The baseline's long retirement handles gray
-failures slightly better (399 against 392\,Gb/s at 50\% loss). \panscc{}
+baseline dips to 20\,Gb/s for about 200\,$\mu$s, after which both stay
+at that capacity until routing converges; and, with uniform coupling,
+leaves a single-path flow on a shared receive port 66\,Gb/s of its fair 100
+instead of 36 (111 with linked coupling). \panscc{}
 matches NSCC in steady state; it does not remove the capacity lost to fully
 correlated hashing and is 4\% below NSCC there, and its per-port windows
 raise the p99 completion time of short bursts into a shared port by up to

@@ -77,7 +77,7 @@ def fig_imbalanceN():
 
 # ---- congested receive port (motivation + sensitivity) ----
 def fig_motiv():
-    ss = ["nscc-obl", "nscc-reps", "nscc-reps-to", "pa-map", "pa-nscc", "oracle"]
+    ss = ["nscc-obl", "nscc-reps", "nscc-reps-to", "pa-nscc", "oracle"]
     fig, ax = plt.subplots(figsize=(3.3, 2.0))
     v = {"PDC": {}, "competitor": {}}
     e = {"PDC": {}, "competitor": {}}
@@ -174,7 +174,7 @@ def fig_incast():
                     for d in ds]
             note(f"incast.pa-nscc-{ab}.M{m}.p99us", f"{mean_ci([pct(f, 0.99) for f in fcts])[0]:.0f}")
             note(f"incast.pa-nscc-{ab}.M{m}.meanus", f"{mean_ci([sum(f) / len(f) for f in fcts if f])[0]:.0f}")
-        for s in ["nscc-reps", "nscc-reps-to", "pa-map", "pa-nscc"]:
+        for s in ["nscc-reps", "nscc-reps-to", "pa-nscc"]:
             ds = runs("incast", s, f"M{m}")
             fcts = [[int(r["fct_ps"]) / 1e6 for r in summary(d) if r["tag"] == "burst" and r["done"] == "1"]
                     for d in ds]
@@ -206,7 +206,7 @@ def rx_series(d, host):
 
 def window_gbps(d, host, t0_us, t1_us):
     t, g = rx_series(d, host)
-    xs = [v for x, v in zip(t, g) if t0_us <= x < t1_us]
+    xs = [v for x, v in zip(t, g) if t0_us < x <= t1_us]	# sample x covers (x - dt, x]
     return sum(xs) / len(xs) if xs else float("nan")
 
 
@@ -218,25 +218,28 @@ def recovery_us(t, g, t_fail, cap=200.0):
 
 
 FAIL_T = 1000.0      # us, failure time in failure.toml / onesided.toml
-BGPS = [1000, 10000, 100000, 1000000]
+DETECT = 1000.0     # us, link-down detection (failure.toml)
+BGPS = [10000, 50000, 250000, 1000000]
 
 
 def fig_fail():
-    ss = ["nscc-obl", "nscc-reps", "nscc-reps-to", "pa-map", "pa-nscc", "oracle"]
+    ss = ["nscc-obl", "nscc-reps", "nscc-reps-to", "pa-nscc", "oracle"]
     fig, axs = plt.subplots(1, 2, figsize=(3.3, 1.8))
+    tag0 = f"bgp{BGPS[0]}"
     for s in ss:
-        t, g = rx_series(runs("failure", s, "bgp1000")[0], 2)
-        axs[0].plot([x - FAIL_T for x in t], g, color=COLOR[s], lw=0.8, label=LABEL[s])
-        rec = mean_ci([recovery_us(*rx_series(d, 2), FAIL_T) for d in runs("failure", s, "bgp1000")])[0]
-        note(f"failure.{s}.bgp1ms.recovery_us", f"{rec:.0f}")
+        t, g = rx_series(runs("failure", s, tag0)[0], 2)
+        ls = "--" if s == "oracle" else "-"		# ORACLE coincides with PA-NSCC
+        axs[0].plot([x - FAIL_T for x in t], g, color=COLOR[s], lw=0.8, ls=ls, label=LABEL[s])
+        rec = mean_ci([recovery_us(*rx_series(d, 2), FAIL_T) for d in runs("failure", s, tag0)])[0]
+        note(f"failure.{s}.recovery_us", f"{rec:.0f}")
         mins = []
-        for d in runs("failure", s, "bgp1000"):
+        for d in runs("failure", s, tag0):
             tt, gg = rx_series(d, 2)
-            xs = [v for x, v in zip(tt, gg) if FAIL_T <= x < FAIL_T + 1000]
+            xs = [v for x, v in zip(tt, gg) if FAIL_T < x <= FAIL_T + 1000]
             mins.append(min(xs) if xs else float("nan"))
-        note(f"failure.{s}.bgp1ms.min_gbps_5us", f"{mean_ci(mins)[0]:.0f}")
+        note(f"failure.{s}.min_gbps_5us", f"{mean_ci(mins)[0]:.0f}")
         if s in ("pa-nscc", "oracle"):
-            det = [(int(meta(d)["pa_first_rx_dead_ps"]) / 1e6 - FAIL_T) for d in runs("failure", s, "bgp1000")
+            det = [(int(meta(d)["pa_first_rx_dead_ps"]) / 1e6 - FAIL_T) for d in runs("failure", s, tag0)
                    if int(meta(d).get("pa_rx_dead", "0"))]
             note(f"failure.{s}.detect_us", f"{mean_ci(det)[0]:.1f}")
             for b in BGPS:
@@ -246,77 +249,30 @@ def fig_fail():
                 note(f"failure.{s}.bgp{b // 1000}ms.probes", f"{mean_ci(pr)[0]:.0f}")
         outs = []
         for b in BGPS:
-            o = mean_ci([window_gbps(d, 2, FAIL_T, FAIL_T + b) for d in runs("failure", s, f"bgp{b}")])[0]
+            # from the failure until the Spines are updated (detection + BGP)
+            o = mean_ci([window_gbps(d, 2, FAIL_T, FAIL_T + DETECT + b) for d in runs("failure", s, f"bgp{b}")])[0]
             outs.append(o)
             note(f"failure.{s}.bgp{b // 1000}ms.outage_gbps", f"{o:.0f}")
-        axs[1].plot([b / 1000 for b in BGPS], outs, marker="o", ms=2.5, color=COLOR[s])
+        axs[1].plot([b / 1000 for b in BGPS], outs, marker="o", ms=2.5, color=COLOR[s], ls=ls)
     # NSCC-REPS+TO sensitivity to its retirement time (default 1 s)
-    for b in (1000, 10000):
-        for tr in (300, 3000, 30000, 300000):
+    for b in (BGPS[0], 250000):
+        for tr in (3000, 30000, 300000):
             rs = runs("failure", "nscc-reps-to", f"bgp{b}-tr{tr}")
             if rs:
-                o = mean_ci([window_gbps(d, 2, FAIL_T, FAIL_T + b) for d in rs])[0]
-                note(f"failure.nscc-reps-to.bgp{b // 1000}ms.tr{tr}us.outage_gbps", f"{o:.0f}")
+                o = mean_ci([window_gbps(d, 2, FAIL_T, FAIL_T + DETECT + b) for d in rs])[0]
+                note(f"failure.nscc-reps-to.bgp{b // 1000}ms.tr{tr // 1000}ms.outage_gbps", f"{o:.0f}")
     axs[0].set_xlim(-100, 1500)
     axs[0].set_xlabel("time since failure ($\\mu$s)")
     axs[0].set_ylabel("PDC goodput (Gb/s)")
     axs[0].legend(fontsize=5)
     axs[1].set_xscale("log")
-    axs[1].set_xticks([1, 10, 100, 1000])
-    axs[1].set_xticklabels(["1", "10", "100", "1000"])
+    axs[1].set_xticks([b / 1000 for b in BGPS])
+    axs[1].set_xticklabels([f"{b // 1000}" for b in BGPS])
     axs[1].minorticks_off()
     axs[1].set_xlabel("BGP convergence (ms)")
     axs[1].set_ylabel("goodput until converged (Gb/s)")
     fig.subplots_adjust(wspace=0.55)
     save(fig, "fail")
-
-
-def fig_onesided():
-    ss = ["nscc-reps", "nscc-reps-to", "pa-map", "pa-nscc"]
-    fig, ax = plt.subplots(figsize=(3.3, 1.8))
-    v, e = {}, {}
-    for tag, t1 in [("never", 3000.0), ("tor10ms", 11000.0)]:
-        v[tag], e[tag] = {}, {}
-        for s in ss:
-            v[tag][s], e[tag][s] = mean_ci([window_gbps(d, 2, FAIL_T, t1) for d in runs("onesided", s, tag)])
-            note(f"onesided.{tag}.{s}", f"{v[tag][s]:.0f}")
-    bars(ax, ["never", "tor10ms"], ss, v, e, "goodput after fault (Gb/s)")
-    ax.set_xticklabels(["never detected", "ToR detects after 10 ms"])
-    ax.legend(fontsize=6)
-    save(fig, "onesided")
-
-
-def fig_txhole():
-    ss = ["nscc-obl", "nscc-reps", "nscc-reps-to", "pa-map", "pa-nscc"]
-    fig, ax = plt.subplots(figsize=(3.3, 1.6))
-    v, e = {"g": {}}, {"g": {}}
-    for s in ss:
-        v["g"][s], e["g"][s] = mean_ci([window_gbps(d, 4, 200.0, 2000.0) for d in runs("txhole", s, "base")])
-        note(f"txhole.{s}", f"{v['g'][s]:.0f}")
-    bars(ax, ["g"], ss, v, e, "goodput after fault (Gb/s)")
-    ax.set_xticklabels([""])
-    ax.legend(fontsize=6, ncol=2)
-    save(fig, "txhole")
-
-
-def fig_gray():
-    ss = ["nscc-obl", "nscc-reps", "nscc-reps-to", "pa-map", "pa-nscc", "oracle"]
-    fig, ax = plt.subplots(figsize=(3.3, 1.7))
-    ds = [0.01, 0.1, 0.5]
-    for s in ss:
-        m = [mean_ci([window_gbps(d, 4, 200.0, 2000.0) for d in runs("gray", s, f"d{x}")]) for x in ds]
-        ax.errorbar(ds, [x[0] for x in m], yerr=[x[1] for x in m], marker="o", ms=2.5, capsize=1.5,
-                    color=COLOR[s], label=LABEL[s])
-        for x, y in zip(ds, m):
-            note(f"gray.{s}.d{x}", f"{y[0]:.0f}")
-    for x in ds:
-        nq = mean_ci([window_gbps(d, 4, 200.0, 2000.0) for d in runs("gray", "pa-nscc", f"d{x}-noq")])[0]
-        note(f"gray.pa-nscc-noq.d{x}", f"{nq:.0f}")
-    ax.set_xscale("log")
-    ax.set_xlabel("drop fraction on one Spine$\\rightarrow$ToR link")
-    ax.set_ylabel("PDC goodput (Gb/s)")
-    ax.legend(fontsize=5, ncol=2)
-    save(fig, "gray")
 
 
 def overload(d, host=4):
@@ -340,7 +296,7 @@ def overload(d, host=4):
 
 
 def fig_skew():
-    ss = ["nscc-obl", "nscc-reps", "nscc-reps-to", "pa-map", "pa-nscc", "oracle"]
+    ss = ["nscc-obl", "nscc-reps", "nscc-reps-to", "pa-nscc", "oracle"]
     ks = [0.5, 0.65, 0.75, 0.9]
     fig, axs = plt.subplots(1, 2, figsize=(3.3, 1.8), sharey=True)
     for s in ss:
@@ -398,7 +354,7 @@ def fig_arsens():
 
 
 def fig_polar():
-    ss = ["nscc-reps", "nscc-reps-to", "pa-map", "pa-nscc", "oracle"]
+    ss = ["nscc-reps", "nscc-reps-to", "pa-nscc", "oracle"]
     fig, ax = plt.subplots(figsize=(3.3, 1.8))
     v, e = {}, {}
     for tag in ["independent", "polarized"]:
@@ -408,7 +364,8 @@ def fig_polar():
             note(f"polar.{tag}.{s}", f"{v[tag][s]:.0f}")
     bars(ax, ["independent", "polarized"], ss, v, e, "goodput per PDC (Gb/s)")
     ax.set_xticklabels(["independent hashing", "polarized hashing"])
-    ax.legend(fontsize=6)
+    ax.set_ylim(0, 520)
+    ax.legend(fontsize=6, ncol=2, loc="upper center")
     save(fig, "polar")
 
 
@@ -436,7 +393,7 @@ def fig_fair():
 
 if __name__ == "__main__":
     for f in [fig_imbalanceN, fig_motiv, fig_sens, fig_steady, fig_incast, fig_fail,
-              fig_onesided, fig_txhole, fig_gray, fig_skew, fig_arsens, fig_polar, fig_fair]:
+              fig_skew, fig_arsens, fig_polar, fig_fair]:
         f()
         print("done", f.__name__)
     import glob

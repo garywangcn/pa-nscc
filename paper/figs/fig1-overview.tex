@@ -1,4 +1,4 @@
-% Fig. 1: problem overview, with a RoCE LAG inset.
+% Fig. 1: problem overview.
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
@@ -7,12 +7,12 @@
   host/.style={draw, minimum width=17mm, minimum height=5mm, fill=blue!6},
   port/.style={draw, circle, inner sep=0pt, minimum size=2.2mm, fill=white},
   lnk/.style={-, gray!70},
-  hot/.style={draw, circle, inner sep=0pt, minimum size=2.2mm, fill=red!60}
+  hot/.style={-{Stealth[length=1.6mm]}, red!70, thick}
 ]
   % Spines
-  \node[sw] (s1) at (1.2,2.4) {Spine};
-  \node[sw] (s2) at (2.6,2.4) {Spine};
-  \node[sw] (s3) at (4.0,2.4) {Spine};
+  \node[sw] (s1) at (1.2,2.4) {Spine 1};
+  \node[sw] (s2) at (2.6,2.4) {Spine 2};
+  \node[sw] (s3) at (4.0,2.4) {Spine 3};
   % Sender side ToRs
   \node[sw] (ta) at (0.4,1.3) {ToR-A};
   \node[sw] (tb) at (1.7,1.3) {ToR-B};
@@ -26,7 +26,7 @@
   \node[port] (sp0) at (0.6,0.42) {};
   \node[port] (sp1) at (1.5,0.42) {};
   \node[port] (rp0) at (3.7,0.42) {};
-  \node[hot]  (rp1) at (4.6,0.42) {};
+  \node[draw, circle, inner sep=0pt, minimum size=2.2mm, fill=red!60] (rp1) at (4.6,0.42) {};
   \draw (sp0) -- (ta.south); \draw (sp1) -- (tb.south);
   \draw (rp0) -- (tc.south); \draw (rp1) -- (td.south);
   % Annotations
@@ -34,23 +34,21 @@
     {tx port: chosen by the\\ sender's CCC per EV};
   \node[align=center, text width=27mm] at (4.15,-0.55)
     {rx port: chosen by Spine\\ ECMP hash, invisible to sender};
-  \draw[-{Stealth[length=1.6mm]}, red!70, thick] (s3.south east) to[bend left=20] (td.north);
-  \node[red!70, font=\tiny, align=center] at (4.0,2.9) {rx port = Spine ECMP hash(EV):\\ /32 via ToR-C or ToR-D};
-  \node[red!70, font=\tiny, align=left, anchor=west] at (4.75,0.42) {congested};
-  % Inset: RoCE LAG
-  \begin{scope}[shift={(5.6,1.5)}]
-    \node[draw, dashed, rounded corners, minimum width=17mm, minimum height=19mm,
-          anchor=north west, label={[font=\tiny]above:RoCE LAG}] (box) at (0,0.95) {};
-    \node[font=\tiny] at (0.85,0.6) {QP1 $\rightarrow$ P1};
-    \node[font=\tiny] at (0.85,0.3) {QP2 $\rightarrow$ P2};
-    \node[font=\tiny] at (0.85,0.0) {QP3 $\rightarrow$ P1};
-    \node[font=\tiny, align=center] at (0.85,-0.5) {one port\\ per QP};
-  \end{scope}
+  \node[font=\tiny, align=center] at (2.6,2.9) {rx port = Spine ECMP hash(EV): /32 via ToR-C or ToR-D};
+  % Spine 1 and Spine 2 both forward toward receive port 1 via ToR-D; the
+  % overload queues at ToR-D's egress queue to that port (UE 1.1 4.1).
+  \draw[hot] (s1.south east) -- (td.north west);
+  \draw[hot] (s2.south east) -- (td.north);
+  \draw[hot] (td.south) -- (rp1);
+  \node[red!70, font=\tiny, align=left, anchor=west] at (4.75,0.75)
+    {congested: ToR-D egress\\ queue to rx port 1};
 \end{tikzpicture}
 \caption{A UET PDC between dual-homed, single-IP hosts. The sender picks the
 transmit port of each EV, but the Spine layer's ECMP hash picks the receive
 port. NSCC keeps one window for the whole PDC and cannot tell which receive
-port is congested. Inset: RoCE LAG instead pins each queue pair
-to one port.}
+port is congested. Here Spine~1 and Spine~2 both forward packets for
+receive port~1 to ToR-D (red); the 400\,Gb/s offered to this 200\,Gb/s port
+queues at ToR-D's egress, where ECN marking and trimming apply, while
+receive port~0 may be idle.}
 \label{fig:overview}
 \end{figure}

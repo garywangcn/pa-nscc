@@ -13,6 +13,25 @@ fabric that is also shared with general-purpose traffic. We expect both
 designs to stay in use, and \panscc{} only matters where receive ports are
 chosen by the fabric.
 
+\emph{Choosing the EV set under polarization.} A source cannot undo fully
+correlated hashing by choosing other EVs. When the ToR and the Spine apply
+the same hash to the same bits, the choice of Spine fixes the receive ToR
+for every EV, so any new EV again reaches only the reachable half of the
+Spine$\rightarrow$ToR links; the receive ports stay balanced, but that
+capacity is lost (\S\ref{sec:eval-steady}), and only independent hashing per
+tier recovers it. Partially correlated hashing is different: it skews the
+EV-to-receive-port map, and with 90\% of the EVs on port~0 only about 26 of
+256 EVs reach port~1, so traffic to that port has little path diversity.
+Per-port scheduling already removes the throughput loss of a single PDC, but
+on the full fabric \panscc{} still drops from 394 to 383\,Gb/s at 90/10
+(\S\ref{sec:eval-skew}). Since the EV field has 16 bits and a PDC uses only
+a subset of them, a source that sees one receive port's share of the map
+fall below a threshold could resample its EV set, for example by changing
+its base or drawing more EVs, and keep the new EVs that the map shows on the
+underused port, until each port has enough EVs spread over different
+Spines. New EVs must be learned (one acknowledgement request each), so
+resampling should be rare. Evaluating such resampling is future work.
+
 \emph{Hardware cost.} \panscc{} adds, per destination FA, a map of $|\mathcal{E}|$
 entries of a few bits, and per CCC, a second NSCC state block and two marked-EV
 counters. The map is shared by all PDCs to the same destination, so its cost

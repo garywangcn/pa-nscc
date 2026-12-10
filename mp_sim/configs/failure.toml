@@ -1,5 +1,5 @@
 # Hard failure of the receiver's port-1 link at 1 ms; BGP convergence swept
-# on the millisecond-to-second scale (run_all sets bgp_us, duration, flow size).
+# from 10 ms to 1 s after link-down detection (1 ms) (run_all sets bgp_us, duration, flow size).
 duration_us = 3000
 sample_interval_us = 5
 [topo]
@@ -16,8 +16,8 @@ t_us = 1000
 kind = "host_link"
 host = 2
 port = 1
-detect_host_us = 10
-detect_tor_us = 10
+detect_host_us = 1000
+detect_tor_us = 1000
 withdraw_us = 0
 bgp_us = 1000
 mode = "drop"

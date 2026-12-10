@@ -131,8 +131,14 @@ path-aware spraying and trimming, loss is rare, and the specification
 suggests avoiding an EV that timed out ``long enough for routing to have
 reconverged''; only without trimming does it caution against removing too
 many EVs. This
-matters because BGP convergence after a failure takes on the order of
-a second in practice, and soft failures, in which a switch drops packets in
+matters because routing is slow compared with an RTT. When a link-down
+event triggers the withdrawal, eBGP in a folded Clos has been measured to
+converge in 0.14--0.25\,s; when the failure is found by BFD or by BGP
+hold timers instead, it takes 0.8--2.7\,s~\cite{willis2024clos}. Meta sets
+the MRAI timer to zero so that its fabrics converge as fast as
+possible~\cite{abhashkumar2021bgp}, and RFC~7938 considers sub-second
+convergence achievable when sessions are torn down on link-down~\cite{rfc7938}.
+Soft failures, in which a switch drops packets in
 its data plane while its routing protocol stays healthy, are never repaired
 by routing at all~\cite{grayfailure}. The
 mechanism works one EV at a time: the CCC learns about each failed EV only
@@ -210,8 +216,7 @@ from a host under the same ToR pair, pinned to that port as RoCE LAG would
 pin a queue pair. With fair sharing, port~1 gives each flow 100\,Gb/s and
 the PDC should reach $c_0+c_1=300$\,Gb/s. Figure~\ref{fig:motiv} shows that
 NSCC with oblivious spraying or REPS instead reaches 363--372\,Gb/s by
-leaving the single-path flow only 20--36\,Gb/s, and PA-MAP, which balances
-the PDC's packets exactly but keeps one window, leaves it 6\,Gb/s. Disabling
+leaving the single-path flow only 20--36\,Gb/s. Disabling
 the 50\% saturation rule does not change NSCC-REPS (363\,Gb/s either way).
 A sprayed PDC on a dual-homed receiver is thus not throttled by the busier
 port, as one might expect, but starves whatever else uses that port.
