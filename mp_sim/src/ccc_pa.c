@@ -1,10 +1,12 @@
 /* Port-aware CCCs (paper §4):
- *  PA-NSCC: EV->rx-port map learned from ACKs/NACKs (shared per destination,
- *           entries age out), one NSCC sub-window per receive port with
- *           coupled increase, port-level congestion classification,
- *           failure-domain inference from aggregated EV timeouts (rx port,
- *           tx port, (tx,rx) group, scattered EVs) with probing, drift reset,
- *           and one acknowledgement-request policy.
+ *  PA-NSCC: the receiver coalesces ACKs per receive port and reports the
+ *           port in every ACK and NACK, so the sender sets ev->rx port
+ *           directly from each acknowledged packet (shared per destination);
+ *           blocks of pa.block packets per receive port, one NSCC sub-window
+ *           per receive port with coupled increase, port-level congestion
+ *           classification, failure-domain inference from aggregated EV
+ *           timeouts (rx port, tx port, (tx,rx) group, scattered EVs) with
+ *           probing.
  *  PA-MAP:  map + alternating scheduling + REPS per port pool, one NSCC.
  *  ORACLE:  like PA-NSCC, but the map comes from the topology and the
  *           receive port with the shorter queue is chosen. */
@@ -99,11 +101,8 @@ struct pa {
 	 * probed) or ROUTED (routing converged away: no EVs, no probes) */
 	bool dead[2], routed[2];
 	struct grp g[4];
-	int since_ar[2];
 	int since_unk;
-	double credit[2];		/* acked bytes awaiting a signal from their own port */
-	simtime_t drift_start;
-	int drift_cnt;
+	int blk_port, blk_left;		/* current block: receive port, packets left */
 	struct pa_stats st;
 };
 
@@ -127,15 +126,6 @@ static int oracle_rx(const struct pa *p, uint16_t ev)
 	return tor < 0 ? -1 : tor % 2;
 }
 
-/* Entries of a dead receive port or dead group are frozen: they do not age,
- * so the PDC keeps avoiding them and can probe them. */
-static bool frozen(const struct pa *p, uint16_t ev)
-{
-	int r = p->map->rho[ev];
-
-	return r >= 0 && (p->dead[r] || p->g[2 * p->map->tau[ev] + r].dead);
-}
-
 static bool rx_usable(const struct pa *p, int r) { return !p->dead[r] && !p->routed[r]; }
 
 /* Effective receive port of an EV: -1 if unknown or stale. */
@@ -143,11 +133,8 @@ static int rho_at(const struct pa *p, uint16_t ev, simtime_t now)
 {
 	if (p->s == SCH_ORACLE)
 		return oracle_rx(p, ev);
-	if (p->map->rho[ev] < 0)
-		return -1;
-	if (now > p->map->seen[ev] + p->cfg->map_ttl && !frozen(p, ev))
-		return -1;			/* aged out: revalidate */
-	return p->map->rho[ev];
+	(void)now;
+	return p->map->rho[ev];		/* refreshed by every acknowledgement */
 }
 
 static int mapped(const struct pa *p, int r, simtime_t now)
@@ -159,38 +146,15 @@ static int mapped(const struct pa *p, int r, simtime_t now)
 	return n;
 }
 
-static void reset_map(struct pa *p)
-{
-	memset(p->map->rho, -1, sizeof(p->map->rho));
-	for (int r = 0; r < 2; r++) {
-		p->sub[r].have_delay = false;
-		p->sub[r].avg_delay = 0;
-	}
-	p->st.resets++;
-	p->drift_cnt = 0;
-}
-
+/* Every acknowledged packet reports its receive port: set the entry. */
 static void learn(struct pa *p, uint16_t ev, int rx, simtime_t now)
 {
-	int old;
-
 	if (p->s == SCH_ORACLE || rx < 0 || rx > 1 || ev >= p->map->n)
 		return;
-	old = p->map->rho[ev];
 	p->map->seen[ev] = now;
-	if (old == rx)
-		return;
+	if (p->map->rho[ev] >= 0 && p->map->rho[ev] != rx)
+		p->st.drifts++;			/* routing moved this EV */
 	p->map->rho[ev] = (int8_t)rx;
-	if (old < 0 || p->s == SCH_PA_MAP)
-		return;
-	/* drift: routing changed for this EV */
-	p->st.drifts++;
-	if (now > p->drift_start + p->rtt) {
-		p->drift_start = now;
-		p->drift_cnt = 0;
-	}
-	if (++p->drift_cnt > p->cfg->drift_frac * p->map->n)
-		reset_map(p);
 }
 
 /* ---------- coupling ---------- */
@@ -273,11 +237,10 @@ static void set_tau_from_state(struct pa *p)
 		bool ok = p->tx_host_up[want] && !p->map->tx_dead[want];
 		uint8_t t = ok ? want : (uint8_t)(1 - want);
 
-		if (t != p->map->tau[e]) {
+		/* rho(e) is not reset: the next acknowledgement of e reports
+		 * where the new transmit port leads */
+		if (t != p->map->tau[e])
 			p->map->tau[e] = t;
-			if (p->s != SCH_ORACLE)
-				p->map->rho[e] = -1;	/* rho is valid for (e, tau(e)) only */
-		}
 	}
 }
 
@@ -306,7 +269,6 @@ static void infer(struct pa *p, simtime_t now)
 			p->st.rx_dead_events++;
 			p->st.rx_dead_t = now;
 			p->next_probe[r] = now + probe_iv(p);
-			p->credit[r] = 0;	/* no burst of stale credit on recovery */
 		}
 	}
 	/* local transmit port k: every used group from k silent, port 1-k alive */
@@ -364,17 +326,8 @@ static void to_routed(struct pa *p, int r)
 		p->g[2 * k + r] = (struct grp){ 0 };
 		p->st.grp_dead[2 * k + r] = false;
 	}
-	for (int e = 0; e < p->map->n; e++)
-		if (p->map->rho[e] == r)
-			p->map->rho[e] = -1;
-}
-
-static bool any_mapped(const struct pa *p, int r)
-{
-	for (int e = 0; e < p->map->n; e++)
-		if (p->map->rho[e] == r)
-			return true;
-	return false;
+	/* r's map entries stay; its EVs are explored again (ok_port) and
+	 * their acknowledgements rewrite them */
 }
 
 /* Receive-port transitions driven by the ingress port an ACK/NACK reports
@@ -431,7 +384,13 @@ static bool ok_port(void *a, uint16_t ev)
 {
 	struct okarg *o = a;
 
-	return ev_usable(o->p, ev, o->mask, o->now) && rho_at(o->p, ev, o->now) == o->r;
+	int r = rho_at(o->p, ev, o->now);
+
+	if (!ev_usable(o->p, ev, o->mask, o->now))
+		return false;
+	if (o->r < 0)			/* exploration: unknown, or on a routed-away port */
+		return r < 0 || o->p->routed[r];
+	return r == o->r;
 }
 
 static bool can_sub(const struct pa *p, int r)
@@ -474,7 +433,6 @@ static bool send_unknown(struct pa *p, uint8_t mask, simtime_t now, struct send_
 	p->st.unk_sends++;
 	sp->ev = (uint16_t)e;
 	sp->port = p->map->tau[e];
-	need_ar(p, sp, AR_UNKNOWN);		/* learn this EV's port at once */
 	return true;
 }
 
@@ -492,12 +450,6 @@ static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_param
 		if (p->dead[i] && now >= p->next_probe[i]) {
 			struct okarg oa = { p, i, mask, now };
 
-			/* another PDC to this destination saw routing converge away
-			 * from i and cleared the shared entries: follow it */
-			if (p->s != SCH_ORACLE && !any_mapped(p, i)) {
-				to_routed(p, i);
-				continue;
-			}
 
 			e = evpool_next_oblivious(&p->pool[i], ok_port, &oa);
 			if (e >= 0) {
@@ -539,37 +491,46 @@ static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_param
 		}
 	if (!subwin(p) && !nscc_can_send(&p->agg))
 		return false;
+	/* Use an EV whose receive port is not known yet while a usable port has
+	 * fewer than MIN_MAPPED known EVs, and one in every unk_every sends to
+	 * keep spreading over the EV space. No AR: its ACK reports the port. */
 	learning = false;
 	for (int q = 0; q < 2 && p->s != SCH_ORACLE; q++)
 		learning |= rx_usable(p, q) && mapped(p, q, now) < MIN_MAPPED;
-	/* unknown or stale EVs: always while learning, else one every unk_every
-	 * sends so rebound and aged entries are relearned */
 	if ((learning || ++p->since_unk >= p->cfg->unk_every) && p->s != SCH_ORACLE) {
 		p->since_unk = 0;
 		if (send_unknown(p, mask, now, sp))
 			return true;
 	}
-	order[0] = p->rr;
-	order[1] = 1 - p->rr;
-	for (int pass = 0; pass < 2 && nc == 0; pass++)
-		for (int i = 0; i < 2; i++) {
-			int q = order[i];
+	/* Blocks: up to pa.block consecutive packets toward one receive port, so
+	 * that the receiver's per-port ACK coalescing covers them; a block ends
+	 * early when its port cannot send, and the next one goes to the other
+	 * port when it can. */
+	if (p->blk_left > 0 && rx_usable(p, p->blk_port) && can_sub(p, p->blk_port) && now >= p->avoid[p->blk_port]) {
+		cand[nc++] = p->blk_port;
+	} else {
+		order[0] = 1 - p->blk_port;
+		order[1] = p->blk_port;
+		for (int pass = 0; pass < 2 && nc == 0; pass++)
+			for (int i = 0; i < 2; i++) {
+				int q = order[i];
 
-			if (!rx_usable(p, q) || !can_sub(p, q))
-				continue;
-			if (pass == 0 && now < p->avoid[q])
-				continue;
-			cand[nc++] = q;
-		}
-	if (!nc)
-		return false;
-	if (p->s == SCH_ORACLE && nc == 2) {
-		uint64_t q0 = topo_rxq_bytes(p->topo, p->dst, cand[0]);
-		uint64_t q1 = topo_rxq_bytes(p->topo, p->dst, cand[1]);
-		if (q1 < q0) {
-			int t = cand[0]; cand[0] = cand[1]; cand[1] = t;
+				if (!rx_usable(p, q) || !can_sub(p, q))
+					continue;
+				if (pass == 0 && now < p->avoid[q])
+					continue;
+				cand[nc++] = q;
+			}
+		if (p->s == SCH_ORACLE && nc == 2) {
+			uint64_t q0 = topo_rxq_bytes(p->topo, p->dst, cand[0]);
+			uint64_t q1 = topo_rxq_bytes(p->topo, p->dst, cand[1]);
+			if (q1 < q0) {
+				int t = cand[0]; cand[0] = cand[1]; cand[1] = t;
+			}
 		}
 	}
+	if (!nc)
+		return false;
 	for (int i = 0; i < nc && e < 0; i++) {
 		struct okarg oa = { p, cand[i], mask, now };
 
@@ -578,26 +539,23 @@ static bool pa_gsp(struct ccc *c, uint8_t mask, simtime_t now, struct send_param
 	}
 	if (e < 0)
 		return send_unknown(p, mask, now, sp);
-	p->rr = (uint8_t)(1 - r);
+	if (r != p->blk_port || p->blk_left <= 0) {
+		p->blk_port = r;
+		p->blk_left = p->cfg->block;
+	}
+	p->blk_left--;
 	p->pending = (struct psninfo){ (int8_t)r, (int8_t)(2 * p->map->tau[e] + r), 0 };
 	p->st.sends[r]++;
 	sp->ev = (uint16_t)e;
 	sp->port = p->map->tau[e];
-	/* Coalesced ACKs carry one packet's EV, mark and RTT; request an ACK on
-	 * every ar_every-th packet toward each receive port, and whenever the
-	 * sub-window's NSCC.AckRequest() asks for one. */
-	if (++p->since_ar[r] >= p->cfg->ar_every) {
-		p->since_ar[r] = 0;
-		need_ar(p, sp, AR_PERIODIC);
-	}
+	/* the receiver ACKs every ack_every packets of one port; request an ACK
+	 * also when the sub-window's NSCC.AckRequest() asks for one */
 	{
 		struct nscc *n = subwin(p) ? &p->sub[r] : &p->agg;
 
 		n->inflight += p->mtu;
-		if (nscc_ack_request(n, p->cfg->ack_every * p->mtu)) {
+		if (nscc_ack_request(n, p->cfg->ack_every * p->mtu))
 			need_ar(p, sp, AR_WINDOW);
-			p->since_ar[r] = 0;
-		}
 		n->inflight -= p->mtu;
 	}
 	return true;
@@ -645,53 +603,48 @@ static void tx_alive(struct pa *p, int k)
 static void pa_ack(struct ccc *c, const struct ack_info *a, simtime_t now)
 {
 	struct pa *p = (struct pa *)c;
-	double by[2] = { 0, 0 };
+	double by = 0;
 	int tr = a->rx_port, o;
 	double s = PS_TO_S(now);
-	bool trig_txprobe = false;
 
 	for (int i = 0; i < a->n_acked; i++) {
-		struct psninfo x = info(p, a->acked[i].psn);
+		const struct resolved *r = &a->acked[i];
+		struct psninfo x = info(p, r->psn);
+		bool known = r->port_known && tr >= 0 && tr < 2;
 
-		if (x.flags & F_TXPROBE) {
-			tx_alive(p, a->acked[i].tx_port);
-			if (a->acked[i].ev == a->trig_ev)
-				trig_txprobe = true;
+		if (x.flags & F_TXPROBE)
+			tx_alive(p, r->tx_port);
+		/* liveness: a group is revived only by a packet reported on the
+		 * group's own receive port */
+		grp_ack(p, x.grp, known && x.grp % 2 == tr, now);
+		if (known && !(x.flags & F_TXPROBE)) {
+			rx_report(p, r->ev, tr);
+			learn(p, r->ev, tr, now);
 		}
-		grp_ack(p, x.grp, a->acked[i].ev == a->trig_ev && x.grp % 2 == a->rx_port, now);
 		if (!subwin(p))
 			continue;
+		/* bytes leave the window they were charged to; the increase goes to
+		 * the port they actually arrived on */
 		if (x.sub >= 0)
-			by[x.sub] += a->acked[i].bytes;
+			p->sub[x.sub].inflight -= r->bytes;
 		else if (x.sub == -1)
-			p->unk_inflight -= a->acked[i].bytes;
+			p->unk_inflight -= r->bytes;
+		if (known) {
+			p->sub[tr].inflight += r->bytes;
+			by += r->bytes;
+		}
 	}
-	rx_report(p, a->trig_ev, a->rx_port);
-	if (!trig_txprobe)
-		learn(p, a->trig_ev, a->rx_port, now);
+	if (tr >= 0 && tr < 2 && a->n_acked == 0)
+		rx_report(p, a->trig_ev, tr);
 	if (!subwin(p)) {
 		nscc_on_ack(&p->agg, a->newly_rcvd, a->m, a->rtt, s);
-		if (tr >= 0 && a->trig_ev < p->map->n)
+		if (tr >= 0 && tr < 2 && a->trig_ev < p->map->n)
 			evpool_feedback(&p->pool[tr], a->trig_ev, a->m, now, p->rtt);
 		return;
 	}
 	if (tr < 0 || tr > 1)
-		tr = rho_at(p, a->trig_ev, now);
-	/* An ACK carries the mark and RTT of its triggering packet only. Bytes
-	 * it covers on the other port leave flight now, but their increase
-	 * credit waits for the next signal from that port. */
-	for (int r = 0; r < 2; r++) {
-		if (r == tr) {
-			p->sub[r].inflight += p->credit[r];
-			nscc_on_ack(&p->sub[r], by[r] + p->credit[r], a->m, a->rtt, s);
-			p->credit[r] = 0;
-		} else if (by[r] > 0) {
-			p->sub[r].inflight -= by[r];
-			p->credit[r] += by[r];
-		}
-	}
-	if (tr < 0 || tr > 1)
 		return;
+	nscc_on_ack(&p->sub[tr], by, a->m, a->rtt, s);
 	markwin_add(&p->mw[tr], a->m, now, p->rtt);
 	o = 1 - tr;
 	if (markfrac(&p->mw[tr]) > p->cfg->port_mark_frac && markfrac(&p->mw[o]) < p->cfg->other_port_max)

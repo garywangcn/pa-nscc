@@ -14,6 +14,7 @@ struct resolved {
 	uint32_t bytes;			/* nominal wire bytes */
 	simtime_t tx_time;
 	bool retx;
+	bool port_known;		/* acknowledged by a per-port ACK: arrived on ack_info.rx_port */
 };
 
 struct ack_info {
@@ -22,7 +23,7 @@ struct ack_info {
 	uint16_t trig_ev;		/* EV of the packet that triggered the ACK */
 	uint8_t trig_tx_port;
 	bool m;				/* triggering packet was ECN-marked */
-	int8_t rx_port;			/* ingress port of the triggering packet */
+	int8_t rx_port;			/* ingress port reported by the ACK (2 reserved pds.flags bits) */
 	double newly_rcvd;		/* delta of rcvd_bytes (NSCC ACK clock) */
 	double rtt;			/* seconds; < 0 invalid */
 };

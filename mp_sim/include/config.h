@@ -56,6 +56,8 @@ struct sim_cfg {
 	double quarantine_rtts, quarantine_max_frac;
 	simtime_t map_ttl;		/* rho-hat entries older than this are revalidated */
 	int ar_every, unk_every;
+	int block;			/* PA: packets per receive-port block */
+	simtime_t ack_delay;		/* per-port ACK coalescing timer */
 	double sub_maxwnd_ports;		/* sub-window cap in port BDPs (x 1.5) */	/* per-rx-port AR interval; relearn one unknown EV every N sends */
 	simtime_t to_retire;		/* NSCC-REPS+TO: avoid a timed-out EV this long */
 	double sat_frac;		/* REPS: stop skipping marked EVs at this fraction */

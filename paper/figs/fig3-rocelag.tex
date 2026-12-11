@@ -2,7 +2,7 @@
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-  font=\scriptsize,
+  font=\footnotesize,
   qp/.style={draw, minimum width=8mm, minimum height=3.6mm, fill=blue!6},
   lp/.style={draw, circle, minimum size=5mm, inner sep=0pt, fill=yellow!15},
   pp/.style={draw, minimum width=8mm, minimum height=4mm, fill=gray!10},
@@ -10,7 +10,7 @@
 ]
   \foreach \x/\t/\dead in {0/{(a) normal}/0, 4.2/{(b) P2 down}/1} {
     \begin{scope}[shift={(\x,0)}]
-      \node[font=\bfseries\scriptsize] at (1.6,2.05) {\t};
+      \node[font=\bfseries\footnotesize] at (1.6,2.05) {\t};
       \node[qp] (q1) at (0,1.5) {QP1};
       \node[qp] (q2) at (0,0.9) {QP2};
       \node[qp] (q3) at (0,0.3) {QP3};
@@ -26,7 +26,7 @@
         \draw[arr, red!70, thick] (l2) -- (p1);
         \node[red!70, font=\normalsize] at (3.65,0.5) {$\times$};
       \fi
-      \node[font=\tiny] at (2.2,-0.05) {\texttt{v2p\_map}};
+      \node[font=\scriptsize] at (2.2,-0.05) {\texttt{v2p\_map}};
     \end{scope}
   }
 \end{tikzpicture}

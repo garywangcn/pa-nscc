@@ -5,16 +5,16 @@
   \draw[-{Stealth[length=1.6mm]}] (0,0) -- (8.0,0) node[right] {$t$};
   \foreach \x/\l in {0.4/{link\\fails}, 2.6/{ToR\\detects}, 4.6/{/32\\withdrawn}, 6.6/{BGP\\converged}} {
     \draw (\x,0.1) -- (\x,-0.1);
-    \node[align=center, below, font=\tiny] at (\x,-0.12) {\l};
+    \node[align=center, below, font=\scriptsize] at (\x,-0.12) {\l};
   }
   \fill[red!15] (0.4,0.15) rectangle (6.6,0.55);
-  \node[font=\tiny] at (3.5,0.35) {EVs with $\rho(e)=1$ black-holed ($\approx$ half the PDC)};
-  \node[font=\tiny, align=left, anchor=west] at (0.0,1.2)
+  \node[font=\scriptsize] at (3.5,0.35) {EVs with $\rho(e)=1$ black-holed ($\approx$ half the PDC)};
+  \node[font=\scriptsize, align=left, anchor=west] at (0.0,1.2)
     {\textbf{CCC sees:} timeouts for one EV after another (\uespec{3.6.16.5})};
-  \node[font=\tiny, align=left, anchor=west] at (0.0,0.85)
+  \node[font=\scriptsize, align=left, anchor=west] at (0.0,0.85)
     {\textbf{Could do:} retire all EVs of receive port 1 at once, keep port 0 at full rate};
   \draw[decorate, decoration={brace, amplitude=3pt, mirror}] (0.4,-0.75) -- (6.6,-0.75)
-    node[midway, below=3pt, font=\tiny] {detection + withdrawal + convergence: a swept parameter};
+    node[midway, below=3pt, font=\scriptsize] {detection + withdrawal + convergence: a swept parameter};
 \end{tikzpicture}
 \caption{A fault on the link to receive port 1. Until the ToR detects it,
 the EVs that hash to that port are dropped; until BGP converges they are

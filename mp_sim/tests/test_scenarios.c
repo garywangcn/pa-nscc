@@ -28,7 +28,8 @@ static void add_link_fail(struct sim_cfg *c, simtime_t dh, simtime_t dt, simtime
 
 TEST(test_fail_pdc_completes)
 {
-	enum scheme ss[] = { SCH_NSCC_OBL, SCH_NSCC_REPS, SCH_PA_MAP, SCH_PA_NSCC, SCH_ROCELAG };
+	/* PA-MAP (map, one window) is no longer evaluated and not maintained */
+	enum scheme ss[] = { SCH_NSCC_OBL, SCH_NSCC_REPS, SCH_PA_NSCC, SCH_ROCELAG };
 	for (unsigned i = 0; i < sizeof(ss) / sizeof(ss[0]); i++) {
 		struct sim_cfg c = small(ss[i]);
 		struct run_result r;

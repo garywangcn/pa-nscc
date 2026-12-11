@@ -44,24 +44,17 @@ picks one with its ECMP hash over the packet headers, which include the EV
 $\rho:\mathcal{E}\to\{0,1\}$ from EV to receive port is therefore fixed as
 long as routing does not change, but unknown to the sender: UET
 acknowledgements carry the EV and the ECN mark of the packet that triggered
-them, not its ingress port. UE~1.1 acknowledges this case only to say that
+them, not its receive port. UE~1.1 acknowledges this case only to say that
 ``the incoming port is determined by the switches hashing the EV''
 (\uespec{3.6.16.6}).
 
-Three effects make the load on $R$'s two ports uneven.
-
-\emph{Short-window variance.} If the EVs of a window of $N$ packets mapped
-to either port independently with probability $\frac12$, the count on
-port~0 would be $\mathrm{Binomial}(N,\frac12)$ and the mean relative
-imbalance $\sqrt{2/(\pi N)}$, about 20\% at $N=16$. UE~1.1, however,
-recommends walking the EV space in a pseudo-random order that uses every
-EV once per cycle (\uespec{3.6.16.3}), which makes consecutive packets
-negatively correlated. Figure~\ref{fig:imbalanceN} shows that for a single
-PDC this matters: at $N=16$ the measured imbalance is 3.2\% with oblivious
-spraying and 0.7\% with REPS, far below the binomial model. Short-window
-variance of one PDC is therefore a minor effect; the imbalances that matter
-come from the next two sources and from other traffic on the receiver's
-ports (\S\ref{sec:prob-motiv}).
+Two effects make the load on $R$'s two ports uneven: hash polarization and
+micro-incast from several senders. Short-window variance of one PDC is not
+one of them: UE~1.1 walks the EV space in a pseudo-random order that uses
+every EV once per cycle (\uespec{3.6.16.3}), so consecutive packets are
+negatively correlated, and over windows of 16 packets we measure an
+imbalance of 3.2\% with oblivious spraying and 0.7\% with REPS, against
+20\% for independent choices.
 
 \emph{Hash polarization.} The EV that selects a Spine at the sender's ToR
 also selects the receiver's ToR at the Spine. If the two hash stages use
@@ -86,15 +79,16 @@ causes.
 
 \input{figs/fig-polarization}
 
-\emph{Micro-incast at a receive port.} Even when the total load toward $R$
+\emph{Cross-sender micro-incast.} Even when the total load toward $R$
 does not exceed its capacity, the packets of one short interval can
-concentrate on one receive port. Suppose $S$'s port~0 and port~1 both send
+concentrate on one receive port. Each sender can at best balance its own
+traffic; when the packets of several senders coincide on one port, only the
+receiver sees the sum, and no sender alone can prevent it. One sender
+suffices to show the effect: suppose $S$'s port~0 and port~1 both send
 at 200\,Gb/s and both streams reach Spine~1, which forwards them to ToR-C.
 The Spine$\rightarrow$ToR-C link (400\,Gb/s) carries them without
 congestion, but the ToR-C$\rightarrow R$ port~0 link (200\,Gb/s) receives
-400\,Gb/s: a 2:1 overload, while port~1 is idle. The same happens when
-several senders' packets coincide on one port; each sender can at best
-balance its own traffic, and only the receiver sees the sum. With the
+400\,Gb/s: a 2:1 overload, while port~1 is idle. With the
 thresholds of \uespec{3.6.17} (Plane\_BDP $\approx$ 113\,KB at
 200\,Gb/s and a 4.5\,$\mu$s base RTT), a 2:1 overload grows the queue by
 about 25\,KB per microsecond: ECN marking starts after about 0.9\,$\mu$s,
@@ -106,10 +100,6 @@ reacts one RTT later, and then trims and retransmissions, so receive-port
 imbalance has a cost even when the total load fits.
 
 \input{figs/fig6a-ev-hash}
-\datafig{imbalanceN}{Receive-port imbalance $|n_0-n_1|/(n_0+n_1)$ of one
-PDC over windows of $N$ packets, against the independent (binomial) model.
-Full-cycle EV order keeps the measured imbalance far below the
-model.}{fig:imbalanceN}
 
 \subsection{(c) Adjusting EVs after Failures}
 \label{sec:prob-c}
@@ -220,7 +210,7 @@ leaving the single-path flow only 20--36\,Gb/s. Disabling
 the 50\% saturation rule does not change NSCC-REPS (363\,Gb/s either way).
 A sprayed PDC on a dual-homed receiver is thus not throttled by the busier
 port, as one might expect, but starves whatever else uses that port.
-\panscc{} leaves the competitor 66\,Gb/s with uniform and 111\,Gb/s with
+\panscc{} leaves the competitor 82\,Gb/s with uniform and 93\,Gb/s with
 linked coupling of its per-port windows (\S\ref{sec:eval-shared}).
 
 \datafig{motiv}{One long PDC to a receiver whose port~1 is shared with a

@@ -38,8 +38,10 @@ that congestion control depends on: per-PDC PSNs, ACKs every
 \texttt{ack\_every} packets or on request carrying a cumulative PSN, a 64-bit
 SACK bitmap whose base is placed near the triggering PSN (UE~1.1 encodes it as
 an offset from the cumulative PSN, \uespec{3.5.11.4.6}), the EV and M flag of
-the triggering packet, \texttt{rcvd\_bytes}, the service time and, for
-\panscc, the ingress port; retransmission on NACK, timeout and SACK-inferred
+the triggering packet, \texttt{rcvd\_bytes} and the service time. For
+\panscc{} the receiver coalesces per receive port as in
+\S\ref{sec:design-ack}: each ACK newly covers packets of one port only,
+through a per-port CACK and the SACK bitmap, and it carries the port; retransmission on NACK, timeout and SACK-inferred
 loss. Loss inference is time-based: a packet is lost once a packet sent more
 than three base RTTs after it has been acknowledged. With a one-RTT window,
 reordering under heavy load produced spurious losses, and because NSCC
@@ -71,7 +73,7 @@ detours the host's packets back through a Spine to the host's other ToR or
 drops them; the choice is a parameter. We sweep these
 parameters instead of fixing them to measured values.
 
-\emph{Validation.} 79 unit and scenario tests cover event ordering, hashing,
+\emph{Validation.} 88 unit and scenario tests cover event ordering, hashing,
 routing, queues, each NSCC function against hand-computed values from the
 specification, the transport, and each \panscc{} mechanism. Repeated runs
 with the same seed produce byte-identical output. Eight NSCC-REPS senders

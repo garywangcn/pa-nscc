@@ -24,6 +24,20 @@ static struct u mku(enum scheme s, bool fill)
 	u.cc = ccc_new(s, &env);
 	return u;
 }
+/* filled map with a block size other than the default */
+static struct u mku_block(enum scheme s, int block)
+{
+	struct u u;
+	cfg_defaults(&u.c);
+	u.c.scheme = s;
+	u.c.block = block;
+	u.map = pa_dst_state_new(u.c.ev_space);
+	for (int e = 0; e < 256; e++)
+		pa_map_set(u.map, (uint16_t)e, (e / 2) % 2);
+	struct ccc_env env = { &u.c, NULL, RTT, 25e9, 4200, 0, 0, 1, 7, u.map, -1 };
+	u.cc = ccc_new(s, &env);
+	return u;
+}
 static void freeu(struct u *u) { u->cc->ops->free(u->cc); pa_dst_state_free(u->map); }
 
 static uint32_t next_psn;
@@ -39,25 +53,11 @@ static int send1(struct u *u, simtime_t now, uint16_t *evo)
 
 static void ack1(struct u *u, uint32_t psn, uint16_t ev, int rx, bool m, double rtt_s, simtime_t now)
 {
-	struct resolved r = { psn, ev, (uint8_t)(ev % 2), 4200, 0, false };
+	struct resolved r = { psn, ev, (uint8_t)(ev % 2), 4200, 0, false, true };
 	struct ack_info a = { &r, 1, ev, (uint8_t)(ev % 2), m, (int8_t)rx, 4200, rtt_s };
 	u->cc->ops->on_ack(u->cc, &a, now);
 }
 
-TEST(test_pa_alternates_rx_ports)
-{
-	struct u u = mku(SCH_PA_NSCC, true);
-	int cnt[2] = { 0, 0 }, maxdiff = 0;
-	next_psn = 0;
-	for (int i = 0; i < 32; i++) {
-		int r = send1(&u, 0, NULL);
-		CHECK(r == 0 || r == 1);
-		cnt[r]++;
-		if (abs(cnt[0] - cnt[1]) > maxdiff) maxdiff = abs(cnt[0] - cnt[1]);
-	}
-	CHECK(maxdiff <= 1);
-	freeu(&u);
-}
 
 TEST(test_pa_port_congestion_shifts)
 {
@@ -112,19 +112,6 @@ TEST(test_pa_port_dead_detect)
 	freeu(&u);
 }
 
-TEST(test_pa_drift_reset)
-{
-	struct u u = mku(SCH_PA_NSCC, true);
-	struct pa_stats st;
-	next_psn = 0;
-	for (int i = 0; i < 128; i++) {
-		uint16_t e; int r = send1(&u, 0, &e);
-		ack1(&u, (uint32_t)i, e, 1 - r, false, 5e-6, PS_PER_US);	/* every EV moved */
-	}
-	pa_get_stats(u.cc, &st);
-	CHECK(st.resets >= 1);
-	freeu(&u);
-}
 
 TEST(test_pa_coupling_factor)
 {
@@ -175,14 +162,24 @@ TEST(test_pa_map_matches_topology)
 	struct sim_cfg c = tcfg(SCH_PA_NSCC);
 	struct sim *s = sim_new(); struct topo *t = topo_build(&c, s);
 	struct transport *tr = transport_new(&c, s, t);
-	pdc_open(tr, 0, 2, 8u << 20, 0, NULL, NULL);
+	struct pdc *p1 = pdc_open(tr, 0, 2, 8u << 20, 0, NULL, NULL);
 	struct pdc *q = pdc_open(tr, 0, 2, 1u << 20, 200 * PS_PER_US, NULL, NULL);
 	sim_run(s, 0);
-	struct pa_stats st;
+	struct pa_stats st1, st;
+	pa_get_stats(pdc_ccc(p1), &st1);
 	pa_get_stats(pdc_ccc(q), &st);
-	CHECK(st.unk_sends == 0);		/* map shared across PDCs */
+	void *m = transport_dst_state(tr, 0, 2);
+	int known = 0, wrong = 0;
+	for (int e = 0; e < c.ev_space; e++) {
+		int r = pa_map_get(m, (uint16_t)e);
+		if (r < 0) continue;
+		known++;
+		wrong += r != expected_rx(t, 0, 2, (uint16_t)e);
+	}
+	CHECK(known > c.ev_space / 2);
+	CHECK(wrong == 0);			/* every entry is the reported, true port */
+	CHECK(st.unk_sends < st1.unk_sends);	/* map shared across PDCs */
 	transport_free(tr); topo_free(t); sim_free(s);
-	(void)expected_rx;
 }
 
 TEST(test_pa_subwin_inflight_zero_at_end)
@@ -228,7 +225,7 @@ static void sendn(struct u *u, int n, simtime_t now, uint16_t *ev, int *rx, int 
 
 static void ack_psn1(struct u *u, uint32_t psn, uint16_t ev, int tx, int rx, simtime_t now)
 {
-	struct resolved r = { psn, ev, (uint8_t)tx, 4200, 0, false };
+	struct resolved r = { psn, ev, (uint8_t)tx, 4200, 0, false, true };
 	struct ack_info a = { &r, 1, ev, (uint8_t)tx, false, (int8_t)rx, 4200, 5e-6 };
 	u->cc->ops->on_ack(u->cc, &a, now);
 }
@@ -290,7 +287,7 @@ TEST(test_fdi_scattered_quarantine_capped)
 	for (int i = 0; i < 200; i++) {
 		uint16_t ev[1]; int rx[1], tx[1];
 		sendn(&u, 1, 0, ev, rx, tx);
-		struct resolved r = { next_psn - 1, ev[0], (uint8_t)tx[0], 4200, 0, false };
+		struct resolved r = { next_psn - 1, ev[0], (uint8_t)tx[0], 4200, 0, false, true };
 		struct loss_info l = { &r, false, true, -1, false };
 		u.cc->ops->on_loss(u.cc, &l, PS_PER_US);
 	}
@@ -300,18 +297,6 @@ TEST(test_fdi_scattered_quarantine_capped)
 	freeu(&u);
 }
 
-TEST(test_aging_revalidates_after_idle)
-{
-	struct u u = mku(SCH_PA_NSCC, true);	/* map filled at t = 0 */
-	struct pa_stats st;
-	next_psn = 0;
-	uint16_t ev[8]; int rx[8], tx[8];
-	sendn(&u, 8, 5 * PS_PER_MS, ev, rx, tx);	/* long idle: entries stale */
-	pa_get_stats(u.cc, &st);
-	CHECK(st.unk_sends == 8);
-	CHECK(st.ar_unknown == 8);
-	freeu(&u);
-}
 
 TEST(test_aging_no_extra_ar_when_fresh)
 {
@@ -325,28 +310,30 @@ TEST(test_aging_no_extra_ar_when_fresh)
 	freeu(&u);
 }
 
-TEST(test_rebind_relearns)
+TEST(test_rebind_corrected_by_acks)
 {
 	struct u u = mku(SCH_PA_NSCC, true);
-	struct pa_stats st;
 	simtime_t t = 0;
 	next_psn = 0;
-	u.cc->ops->on_port_state(u.cc, 1, false, 0);	/* tau=1 EVs rebound, rho reset */
+	u.cc->ops->on_port_state(u.cc, 1, false, 0);	/* tau=1 EVs rebound to port 0 */
 	int unknown0 = 0;
 	for (int e = 0; e < 256; e++) unknown0 += pa_map_get(u.map, (uint16_t)e) < 0;
-	CHECK(unknown0 >= 120);
-	for (int k = 0; k < 40; k++, t += RTT) {
+	CHECK(unknown0 == 0);				/* entries are kept */
+	int moved = 0, fixed = 0;
+	for (int k = 0; k < 20; k++, t += RTT) {
 		uint16_t ev[16]; int rx[16], tx[16];
 		uint32_t base = next_psn;
 		sendn(&u, 16, t, ev, rx, tx);
-		for (int i = 0; i < 16; i++)	/* receiver reports a port for every EV */
-			ack_psn1(&u, base + (uint32_t)i, ev[i], tx[i], ev[i] % 2, t + RTT / 2);
+		for (int i = 0; i < 16; i++) {
+			CHECK(tx[i] == 0);		/* only the remaining port */
+			/* the new path of a rebound EV leads to the other receive port */
+			int rep = ev[i] % 2 ? 1 - rx[i] : rx[i];
+			if (ev[i] % 2 && rx[i] >= 0) moved++;
+			ack_psn1(&u, base + (uint32_t)i, ev[i], tx[i], rep, t + RTT / 2);
+			if (ev[i] % 2 && rx[i] >= 0) fixed += pa_map_get(u.map, ev[i]) == rep;
+		}
 	}
-	int unknown1 = 0;
-	for (int e = 0; e < 256; e++) unknown1 += pa_map_get(u.map, (uint16_t)e) < 0;
-	pa_get_stats(u.cc, &st);
-	CHECK(st.unk_sends > 0);
-	CHECK(unknown1 < unknown0 / 2);
+	CHECK(moved > 0 && fixed == moved);		/* each ACK corrects its EV */
 	freeu(&u);
 }
 
@@ -389,11 +376,11 @@ TEST(test_reps_to_retires_timed_out_ev)
 	uint16_t ev = 0;
 	next_psn = 0;
 	send1(&u, 0, &ev);
-	struct resolved r = { 0, ev, (uint8_t)(ev % 2), 4200, 0, false };
+	struct resolved r = { 0, ev, (uint8_t)(ev % 2), 4200, 0, false, true };
 	struct loss_info l = { &r, false, true, -1, false };
 	u.cc->ops->on_loss(u.cc, &l, 10 * RTT);
 	/* trims of other EVs must not retire them */
-	struct resolved r2 = { 1, (uint16_t)((ev + 1) % 256), 0, 4200, 0, false };
+	struct resolved r2 = { 1, (uint16_t)((ev + 1) % 256), 0, 4200, 0, false, true };
 	struct loss_info l2 = { &r2, true, false, 0, false };
 	u.cc->ops->on_loss(u.cc, &l2, 10 * RTT);
 	int hit = 0, hit2 = 0;
@@ -403,7 +390,7 @@ TEST(test_reps_to_retires_timed_out_ev)
 		if (!u.cc->ops->get_send_params(u.cc, 3, t, &sp))
 			continue;
 		u.cc->ops->on_send(u.cc, next_psn, sp.ev, sp.port, 4200, t);
-		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false };
+		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false, true };
 		struct ack_info a = { &ra, 1, sp.ev, sp.port, true, 0, 4200, 5e-6 };	/* marked: no recycling, walk the space */
 		u.cc->ops->on_ack(u.cc, &a, t);
 		hit += sp.ev == ev;
@@ -419,7 +406,7 @@ TEST(test_reps_to_retires_timed_out_ev)
 		if (!u.cc->ops->get_send_params(u.cc, 3, t, &sp))
 			continue;
 		u.cc->ops->on_send(u.cc, next_psn, sp.ev, sp.port, 4200, t);
-		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false };
+		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false, true };
 		struct ack_info a = { &ra, 1, sp.ev, sp.port, true, 0, 4200, 5e-6 };
 		u.cc->ops->on_ack(u.cc, &a, t);
 		after += sp.ev == ev;
@@ -569,7 +556,7 @@ TEST(test_fdi_off_without_trim)
 	for (int i = 0; i < 20; i++) {
 		uint16_t ev[1]; int rx[1], tx[1];
 		sendn(&u, 1, t, ev, rx, tx);
-		struct resolved r = { next_psn - 1, ev[0], (uint8_t)tx[0], 4200, 0, false };
+		struct resolved r = { next_psn - 1, ev[0], (uint8_t)tx[0], 4200, 0, false, true };
 		struct loss_info l = { &r, false, true, -1, false };
 		u.cc->ops->on_loss(u.cc, &l, t);
 	}
@@ -635,7 +622,7 @@ TEST(test_reps_to_off_without_trim)
 	uint16_t ev = 0;
 	next_psn = 0;
 	send1(&u, 0, &ev);
-	struct resolved r = { 0, ev, (uint8_t)(ev % 2), 4200, 0, false };
+	struct resolved r = { 0, ev, (uint8_t)(ev % 2), 4200, 0, false, true };
 	struct loss_info l = { &r, false, true, -1, false };
 	u.cc->ops->on_loss(u.cc, &l, 10 * RTT);
 	int hit = 0;
@@ -645,7 +632,7 @@ TEST(test_reps_to_off_without_trim)
 		if (!u.cc->ops->get_send_params(u.cc, 3, t, &sp))
 			continue;
 		u.cc->ops->on_send(u.cc, next_psn, sp.ev, sp.port, 4200, t);
-		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false };
+		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false, true };
 		struct ack_info a = { &ra, 1, sp.ev, sp.port, true, 0, 4200, 5e-6 };
 		u.cc->ops->on_ack(u.cc, &a, t);
 		hit += sp.ev == ev;
@@ -674,7 +661,7 @@ TEST(test_tx_probe_timer_shared_across_pdcs)
 	freeu(&u);
 }
 
-TEST(test_dead_pdc_follows_routed_peer)
+TEST(test_dead_pdc_routes_on_its_own_probe)
 {
 	struct u u = mku(SCH_PA_NSCC, true);
 	struct ccc_env env = { &u.c, NULL, RTT, 25e9, 4200, 1, 0, 1, 8, u.map, -1 };
@@ -683,19 +670,149 @@ TEST(test_dead_pdc_follows_routed_peer)
 	u2.cc = ccc_new(SCH_PA_NSCC, &env);
 	simtime_t t = kill_rx1(&u2);
 	t = kill_rx1(&u);
-	pa_get_stats(u2.cc, &st);
-	CHECK(st.dead[1]);
 	t += 3 * RTT;
 	uint32_t psn; uint16_t ev; int port;
 	CHECK(next_probe_pkt(&u, t, &psn, &ev, &port));
 	ack_psn1(&u, psn, ev, port, 0, t + RTT / 2);	/* PDC 1: routing converged */
 	pa_get_stats(u.cc, &st);
 	CHECK(st.routed[1]);
-	/* PDC 2 has no entries of port 1 left to probe: it follows into ROUTED */
+	/* PDC 2 learns it from its own probe, reported on the other port */
 	t += 3 * RTT;
-	CHECK(!next_probe_pkt(&u2, t, &psn, &ev, &port) || pa_map_get(u.map, ev) != 1);
+	CHECK(next_probe_pkt(&u2, t, &psn, &ev, &port));
+	ack_psn1(&u2, psn, ev, port, 0, t + RTT / 2);
 	pa_get_stats(u2.cc, &st);
 	CHECK(st.routed[1] && !st.dead[1]);
 	u2.cc->ops->free(u2.cc);
+	freeu(&u);
+}
+
+/* Only acknowledgements write ev -> rx port: no state transition clears or
+ * resets entries. */
+TEST(test_map_written_only_by_acks)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	int before[256], changed = 0;
+	for (int e = 0; e < 256; e++) before[e] = pa_map_get(u.map, (uint16_t)e);
+	simtime_t t = kill_rx1(&u) + 3 * RTT;
+	uint32_t psn; uint16_t ev; int port;
+	CHECK(next_probe_pkt(&u, t, &psn, &ev, &port));
+	ack_psn1(&u, psn, ev, port, 0, t + RTT / 2);	/* -> ROUTED */
+	u.cc->ops->on_port_state(u.cc, 1, false, t + RTT);	/* tx port 1 down: rebind */
+	for (int e = 0; e < 256; e++)
+		changed += e != ev && pa_map_get(u.map, (uint16_t)e) != before[e];
+	CHECK(changed == 0);
+	CHECK(pa_map_get(u.map, ev) == 0);		/* the reported EV, set by its ACK */
+	freeu(&u);
+}
+
+/* EVs of a routed-away port are explored again, so their ACKs rewrite them */
+TEST(test_routed_port_evs_are_explored)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st0, st;
+	simtime_t t = kill_rx1(&u) + 3 * RTT;
+	uint32_t psn; uint16_t ev; int port;
+	CHECK(next_probe_pkt(&u, t, &psn, &ev, &port));
+	ack_psn1(&u, psn, ev, port, 0, t + RTT / 2);
+	pa_get_stats(u.cc, &st0);
+	t += RTT;
+	int on_r = 0;
+	for (int i = 0; i < 64; i++) {
+		uint16_t e[1]; int rx[1], tx[1];
+		sendn(&u, 1, t, e, rx, tx);
+		on_r += rx[0] == 1;			/* sent on an EV still mapped to port 1 */
+		ack_psn1(&u, next_psn - 1, e[0], tx[0], 0, t + RTT / 2);
+		t += RTT / 4;
+	}
+	pa_get_stats(u.cc, &st);
+	CHECK(on_r > 0 && st.unk_sends > st0.unk_sends);
+	freeu(&u);
+}
+
+/* ---- per-port acknowledgements (receiver coalesces per receive port) ---- */
+
+static const struct ccc_ops *w_real;
+static struct ccc_ops w_ops;
+static struct topo *w_topo;
+static int w_good, w_bad, w_unknown;
+
+static void w_ack(struct ccc *c, const struct ack_info *a, simtime_t now)
+{
+	for (int i = 0; i < a->n_acked; i++) {
+		if (!a->acked[i].port_known) { w_unknown++; continue; }
+		if (expected_rx(w_topo, 0, 2, a->acked[i].ev) == a->rx_port) w_good++; else w_bad++;
+	}
+	w_real->on_ack(c, a, now);
+}
+
+static struct ccc *w_factory(const struct ccc_env *env)
+{
+	struct ccc *c = ccc_pa_new(env->cfg->scheme, env);
+	w_real = c->ops; w_ops = *c->ops; w_ops.on_ack = w_ack; c->ops = &w_ops;
+	w_topo = env->topo;
+	return c;
+}
+
+TEST(test_port_ack_covers_one_port)
+{
+	struct sim_cfg c = tcfg(SCH_PA_NSCC);
+	struct sim *s = sim_new(); struct topo *t = topo_build(&c, s);
+	struct transport *tr = transport_new(&c, s, t);
+	w_good = w_bad = w_unknown = 0;
+	ccc_test_factory = w_factory;
+	struct pdc *p = pdc_open(tr, 0, 2, 4u << 20, 0, NULL, NULL);
+	ccc_test_factory = NULL;
+	sim_run(s, 0);
+	CHECK(pdc_done(p));
+	double acks = (double)(pdc_acks_rx_port(p, 0) + pdc_acks_rx_port(p, 1));
+	double pkts = (double)(4u << 20) / c.mtu_payload;
+	CHECK(w_bad == 0);			/* every reported packet arrived on the reported port */
+	CHECK(w_unknown == 0);			/* every packet is acknowledged with its port */
+	/* interleaving and reordering must not break coalescing */
+	CHECK(acks / pkts < 0.4);
+	transport_free(tr); topo_free(t); sim_free(s);
+}
+
+TEST(test_pa_sends_blocks_per_rx_port)
+{
+	struct u u = mku_block(SCH_PA_NSCC, 8);
+	int prev = -1, runs = 0, len = 0, maxlen = 0;
+	next_psn = 0;
+	for (int i = 0; i < 64; i++) {
+		int r = send1(&u, 0, NULL);
+		if (r < 0) continue;		/* exploration of an unknown EV */
+		if (r != prev) { runs++; len = 0; prev = r; }
+		if (++len > maxlen) maxlen = len;
+	}
+	CHECK(maxlen == u.c.block);		/* a block fills up to pa.block packets */
+	CHECK(runs >= 64 / u.c.block - 1 && runs <= 64 / u.c.block + 3);	/* blocks alternate */
+	freeu(&u);
+}
+
+TEST(test_ack_sets_map_directly)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	uint16_t e;
+	next_psn = 0;
+	int r = send1(&u, 0, &e);
+	CHECK(r == 0 || r == 1);
+	ack1(&u, 0, e, 1 - r, false, 5e-6, PS_PER_US);	/* routing moved this EV */
+	CHECK(pa_map_get(u.map, e) == 1 - r);		/* one report is enough */
+	pa_get_stats(u.cc, &st);
+	CHECK(st.drifts == 1 && st.resets == 0);
+	freeu(&u);
+}
+
+TEST(test_no_aging_after_idle)
+{
+	struct u u = mku(SCH_PA_NSCC, true);	/* map filled at t = 0 */
+	struct pa_stats st;
+	next_psn = 0;
+	uint16_t ev[8]; int rx[8], tx[8];
+	sendn(&u, 8, 5 * PS_PER_MS, ev, rx, tx);	/* after a long idle period */
+	pa_get_stats(u.cc, &st);
+	CHECK(st.unk_sends == 0);		/* entries stay valid */
+	CHECK(st.ar_unknown == 0);
 	freeu(&u);
 }

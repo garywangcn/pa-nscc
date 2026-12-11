@@ -1,6 +1,30 @@
 \section{Discussion}
 \label{sec:discussion}
 
+Table~\ref{tab:scope} summarizes which problems \panscc{} solves and where
+its limits are.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Scope of \panscc.}
+\label{tab:scope}
+\begin{tabular}{@{}p{2.2cm}p{1.5cm}p{3.95cm}@{}}
+\toprule
+Problem & Solved? & Evidence or reason \\
+\midrule
+Receive-port skew & yes & 399 vs.\ 226\,Gb/s for one PDC at 90/10; 382 vs.\ 247 on the full fabric (\S\ref{sec:eval-skew}) \\
+Receive-port failure & partly & removes the dip after the failure (never below 184 vs.\ 20\,Gb/s); afterwards like NSCC-REPS+TO until routing converges; inference needs trimming (\S\ref{sec:eval-fail}) \\
+Transmit-port failure & conditional & a failure the NIC reports is handled by rebinding $\tau$; an unreported one is inferred only with trimming; not evaluated (\S\ref{sec:design-fail}) \\
+Shared receive port & partly & competitor keeps 82 of its fair 100\,Gb/s, but burst p99 rises by up to 8\% (\S\ref{sec:eval-shared}) \\
+Gray failure & limited & per-EV quarantine, at most 25\% of EVs; not evaluated (\S\ref{sec:design-fail}) \\
+Full hash polarization & no & links lost to every scheme alike; 247 vs.\ 248\,Gb/s (\S\ref{sec:eval-steady}) \\
+Multi-plane fabric & not applicable & the transmit port determines the receive port \\
+More than two ports & not evaluated & encoding names up to three ports \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \emph{Dual-homed versus multi-plane.} A multi-plane fabric gives each NIC
 port its own plane, so a packet sent on port~0 arrives on the receiver's
 port~0. The transmit port then determines the receive port, and UE~1.1
@@ -23,7 +47,7 @@ tier recovers it. Partially correlated hashing is different: it skews the
 EV-to-receive-port map, and with 90\% of the EVs on port~0 only about 26 of
 256 EVs reach port~1, so traffic to that port has little path diversity.
 Per-port scheduling already removes the throughput loss of a single PDC, but
-on the full fabric \panscc{} still drops from 394 to 383\,Gb/s at 90/10
+on the full fabric \panscc{} still drops from 393 to 382\,Gb/s at 90/10
 (\S\ref{sec:eval-skew}). Since the EV field has 16 bits and a PDC uses only
 a subset of them, a source that sees one receive port's share of the map
 fall below a threshold could resample its EV set, for example by changing
@@ -35,14 +59,19 @@ resampling should be rare. Evaluating such resampling is future work.
 \emph{Hardware cost.} \panscc{} adds, per destination FA, a map of $|\mathcal{E}|$
 entries of a few bits, and per CCC, a second NSCC state block and two marked-EV
 counters. The map is shared by all PDCs to the same destination, so its cost
-scales with the number of destinations, not of PDCs. The receiver needs only
-to copy the ingress port into the acknowledgement.
+scales with the number of destinations, not of PDCs. The receiver copies the
+receive port into two header bits and keeps, per PDC, one coalescing group
+per receive port and one bit per outstanding PSN that marks whether an
+acknowledgement has already reported it.
 
 \emph{Proposed specification changes.} Our analysis suggests four changes
-to UE~1.1: (1)~define a \texttt{ccx\_type} that carries the ingress port in
-ACK\_CCX, and an \texttt{nccx\_type} that carries it in NACK\_CCX;
-(2)~recommend that multi-port senders request acknowledgements per
-receive port, so that coalescing does not hide one port's signals;
+to UE~1.1: (1)~assign two reserved bits of \texttt{pds.flags} in the ACK and
+NACK headers, and thereby in all their CC variants, to the receive port
+(port index plus one, \texttt{00} for not reported); (2)~require a
+receiver that reports ports to coalesce acknowledgements per receive port
+and to advance the CACK it reports only over packets of that port or
+packets already reported, so that one acknowledgement never newly covers
+packets of two ports;
 (3)~allow last-hop congestion signals to drive load balancing when the
 receiver has more than one port; (4)~describe how a CCC should react when
 all EVs of one receive port stop being acknowledged.

@@ -35,6 +35,13 @@ def bars(ax, groups, series, values, errs, ylabel):
     ax.set_ylabel(ylabel)
 
 
+def toplegend(fig, ax, ncol=3):
+    """Legend above the panels, so it never covers data."""
+    h, l = ax.get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", bbox_to_anchor=(0.5, 0.98), ncol=ncol,
+               fontsize=6.5, frameon=False, columnspacing=1.0, handlelength=1.6)
+
+
 def save(fig, name):
     fig.savefig(os.path.join(FIGDIR, name + ".pdf"))
     plt.close(fig)
@@ -70,7 +77,7 @@ def fig_imbalanceN():
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("packets in window $N$")
-    ax.set_ylabel("rx-port imbalance")
+    ax.set_ylabel("receive-port imbalance")
     ax.legend()
     save(fig, "imbalanceN")
 
@@ -95,11 +102,11 @@ def fig_motiv():
             x = mean_ci([gp(summary(d), tag) for d in runs("motiv", "pa-nscc", f"sat0.5-{c}")])[0]
             note(f"motiv.pa-nscc-{c}.{k}", f"{x:.0f}")
     bars(ax, ["PDC", "competitor"], ss, v, e, "goodput (Gb/s)")
-    ax.set_xticklabels(["sprayed PDC", "single-path flow on rx port 1"])
+    ax.set_xticklabels(["sprayed PDC", "single-path flow on receive port 1"])
     ax.axhline(300, color="k", ls="--", lw=0.7)
     ax.axhline(100, color="k", ls=":", lw=0.7)
     ax.set_ylim(0, 520)
-    ax.legend(ncol=3, loc="upper center", fontsize=6)
+    ax.legend(ncol=3, loc="upper center", fontsize=6.5)
     save(fig, "motiv")
 
 
@@ -117,7 +124,7 @@ def fig_sens():
         ax.set_xlabel(lab)
     axs[0].set_xscale("log", base=2)
     axs[0].set_ylabel("goodput (Gb/s)")
-    axs[0].legend(fontsize=6)
+    axs[0].legend(fontsize=6.5)
     save(fig, "sens")
 
 
@@ -145,9 +152,9 @@ def fig_steady():
     axs[0].set_xticklabels([""])
     axs[0].set_ylim(0, 420)
     fig.subplots_adjust(wspace=0.5)
-    axs[1].set_xlabel("rx-port imbalance per host")
+    axs[1].set_xlabel("receive-port imbalance per host")
     axs[1].set_ylabel("CDF")
-    axs[1].legend(fontsize=5)
+    toplegend(fig, axs[1])
     save(fig, "steady")
 
 
@@ -190,7 +197,7 @@ def fig_incast():
     axs[0].set_ylabel("p99 burst FCT ($\\mu$s)")
     axs[1].set_ylabel("competitor goodput (Gb/s)")
     fig.subplots_adjust(wspace=0.55)
-    axs[0].legend(fontsize=5)
+    toplegend(fig, axs[0])
     save(fig, "incast")
 
 
@@ -264,7 +271,7 @@ def fig_fail():
     axs[0].set_xlim(-100, 1500)
     axs[0].set_xlabel("time since failure ($\\mu$s)")
     axs[0].set_ylabel("PDC goodput (Gb/s)")
-    axs[0].legend(fontsize=5)
+    toplegend(fig, axs[0])
     axs[1].set_xscale("log")
     axs[1].set_xticks([b / 1000 for b in BGPS])
     axs[1].set_xticklabels([f"{b // 1000}" for b in BGPS])
@@ -310,19 +317,18 @@ def fig_skew():
         axs[1].plot(ks, g2, marker="o", ms=2.5, color=COLOR[s])
     axs[0].set_title("one PDC", fontsize=7)
     axs[1].set_title("permutation, 128 hosts", fontsize=7)
-    for ax in axs:
-        ax.set_xlabel("share of EVs to rx port 0")
+    fig.supxlabel("share of EVs to receive port 0", fontsize=8, y=-0.06)
     axs[0].set_ylabel("goodput per PDC (Gb/s)")
-    axs[0].legend(fontsize=5)
+    toplegend(fig, axs[0])
     save(fig, "skew")
 
 
 def fig_arsens():
     fig, axs = plt.subplots(1, 2, figsize=(3.3, 1.6))
-    xs = [2, 4, 8, 16]
+    xs = [1, 4, 8, 16, 32]
     g, a = [], []
     for x in xs:
-        ds = runs("arsens", "pa-nscc", f"ar{x}")
+        ds = runs("arsens", "pa-nscc", f"b{x}")
         g.append(mean_ci([gp(summary(d), "flow") for d in ds])[0])
         acks = []
         for d in ds:
@@ -330,26 +336,32 @@ def fig_arsens():
             pk = sum(int(r["rcvd_bytes"]) for r in rows) / 4200.0
             acks.append(sum(int(r["acks"]) for r in rows) / pk)
         a.append(mean_ci(acks)[0])
-        note(f"arsens.ar{x}.goodput", f"{g[-1]:.1f}")
-        note(f"arsens.ar{x}.acks_per_pkt", f"{a[-1]:.3f}")
+        note(f"arsens.b{x}.goodput", f"{g[-1]:.1f}")
+        note(f"arsens.b{x}.acks_per_pkt", f"{a[-1]:.3f}")
     base = []
     for d in runs("steady", "nscc-reps", "base"):
         rows = summary(d)
         base.append(sum(int(r["acks"]) for r in rows) / (sum(int(r["rcvd_bytes"]) for r in rows) / 4200.0))
     note("arsens.nscc-reps.acks_per_pkt", f"{mean_ci(base)[0]:.3f}")
-    # PDS ACK header bytes per data byte: ACK_CC 12+20 B, ACK_CCX 12+28 B (UE 1.1 3.5.10.8/9)
+    # PDS ACK header bytes per data byte; both use ACK_CC, 12+20 B (UE 1.1 3.5.10.8):
+    # PA-NSCC carries the receive port in two reserved pds.flags bits
     note("ackbytes.nscc-reps.ack_cc_pct", f"{100 * 32 * mean_ci(base)[0] / 4200:.2f}")
-    note("ackbytes.pa-nscc.ack_ccx_pct", f"{100 * 40 * a[xs.index(4)] / 4200:.2f}")
+    note("ackbytes.pa-nscc.ack_cc_pct", f"{100 * 32 * a[xs.index(1)] / 4200:.2f}")
+    bg = mean_ci([gp(summary(d), "flow") for d in runs("steady", "nscc-reps", "base")])[0]
     axs[0].plot(xs, g, marker="o", ms=2.5, color=COLOR["pa-nscc"])
+    axs[0].axhline(bg, color=COLOR["nscc-reps"], ls="--", lw=0.8)
     axs[1].plot(xs, a, marker="o", ms=2.5, color=COLOR["pa-nscc"], label=LABEL["pa-nscc"])
     axs[1].axhline(mean_ci(base)[0], color=COLOR["nscc-reps"], ls="--", lw=0.8, label=LABEL["nscc-reps"])
     for ax in axs:
         ax.set_xscale("log", base=2)
-        ax.set_xlabel("AR every $n$ packets per port")
+        ax.set_xticks(xs)
+        ax.set_xticklabels([str(x) for x in xs])
+        ax.minorticks_off()
+        ax.set_xlabel("block size $B$ (packets)")
     axs[0].set_ylabel("goodput (Gb/s)")
     axs[1].set_ylabel("ACKs per data packet")
-    axs[1].legend(fontsize=5)
-    fig.subplots_adjust(wspace=0.55)
+    toplegend(fig, axs[1])
+    fig.subplots_adjust(wspace=0.75)
     save(fig, "arsens")
 
 
@@ -365,7 +377,7 @@ def fig_polar():
     bars(ax, ["independent", "polarized"], ss, v, e, "goodput per PDC (Gb/s)")
     ax.set_xticklabels(["independent hashing", "polarized hashing"])
     ax.set_ylim(0, 520)
-    ax.legend(fontsize=6, ncol=2, loc="upper center")
+    ax.legend(fontsize=6.5, ncol=2, loc="upper center")
     save(fig, "polar")
 
 
@@ -387,7 +399,7 @@ def fig_fair():
         note(f"fair.{c}.jain", f"{mean_ci(jain)[0]:.3f}")
     bars(ax, ["lia", "uniform", "none"], ["pa-nscc", "nscc-reps"], v, e, "goodput per PDC (Gb/s)")
     ax.set_xticklabels(["LIA", "uniform $1/K$", "uncoupled"])
-    ax.legend(fontsize=6)
+    ax.legend(fontsize=6.5)
     save(fig, "fair")
 
 

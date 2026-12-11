@@ -32,7 +32,8 @@ struct pkt {
 	uint16_t ack_ev;		/* EV of the triggering data packet */
 	bool ack_m;			/* triggering packet was ECN-marked */
 	bool ack_retx;
-	int8_t ack_rx_port;		/* ingress port of the triggering packet */
+	int8_t ack_rx_port;		/* ingress port (2 reserved pds.flags bits) */
+	bool port_ack;			/* per-port ACK: SACK bitmap = this port's packets */
 	uint32_t nack_psn;
 };
 

@@ -2,7 +2,7 @@
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-  font=\scriptsize,
+  font=\footnotesize,
   sw/.style={draw, rounded corners=1pt, minimum width=10mm, minimum height=4mm, fill=gray!10},
   host/.style={draw, minimum width=20mm, minimum height=5mm, fill=blue!6},
   lnk/.style={-, gray!70}
@@ -18,18 +18,18 @@
     \end{scope}
   }
   % (a) normal
-  \draw (ha.north west) ++(0.3,0) -- (taa.south) node[midway, left, font=\tiny] {port0};
-  \draw (ha.north east) ++(-0.3,0) -- (tba.south) node[midway, right, font=\tiny] {port1};
-  \node[font=\tiny, align=center] at (1.4,2.65) {/32 $h$ advertised by A and B};
-  \node[font=\tiny, align=center, below] at (ha.south) {same LACP sysID,\\ port ID + offset};
-  \node[font=\bfseries\scriptsize] at (1.4,3.0) {(a) normal};
+  \draw (ha.north west) ++(0.3,0) -- (taa.south) node[midway, left, font=\scriptsize] {port0};
+  \draw (ha.north east) ++(-0.3,0) -- (tba.south) node[midway, right, font=\scriptsize] {port1};
+  \node[font=\scriptsize, align=center] at (1.4,2.65) {/32 $h$ advertised by A and B};
+  \node[font=\scriptsize, align=center, below] at (ha.south) {same LACP sysID,\\ port ID + offset};
+  \node[font=\bfseries\footnotesize] at (1.4,3.0) {(a) normal};
   % (b) failure
-  \draw (hb.north west) ++(0.3,0) -- (tab.south) node[midway, left, font=\tiny] {port0};
+  \draw (hb.north west) ++(0.3,0) -- (tab.south) node[midway, left, font=\scriptsize] {port0};
   \draw[red!70, thick] (hb.north east) ++(-0.3,0) -- (tbb.south)
      node[pos=0.5, font=\normalsize, red!70] {$\times$};
-  \node[font=\tiny, align=center, red!70] at (5.7,2.65) {ToR-B withdraws /32 $h$};
-  \node[font=\tiny, align=center, below] at (hb.south) {traffic to $h$ converges\\ to ToR-A after BGP update};
-  \node[font=\bfseries\scriptsize] at (5.7,3.0) {(b) port1 link failure};
+  \node[font=\scriptsize, align=center, red!70] at (5.7,2.65) {ToR-B withdraws /32 $h$};
+  \node[font=\scriptsize, align=center, below] at (hb.south) {traffic to $h$ converges\\ to ToR-A after BGP update};
+  \node[font=\bfseries\footnotesize] at (5.7,3.0) {(b) port1 link failure};
 \end{tikzpicture}
 \caption{Non-stacked dual-ToR access~\cite[\S4.2]{qian2024hpn} in a
 single-plane Leaf-Spine fabric. The two

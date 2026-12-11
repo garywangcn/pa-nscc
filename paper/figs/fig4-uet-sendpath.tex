@@ -2,7 +2,7 @@
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-  font=\scriptsize,
+  font=\footnotesize,
   blk/.style={draw, rounded corners=2pt, align=center, minimum height=6mm, fill=gray!8},
   chg/.style={blk, fill=orange!20},
   arr/.style={-{Stealth[length=1.4mm]}}
@@ -21,7 +21,7 @@
   \draw[arr] (ack) -- (pev);
   \draw[arr] (pev) -- (cwnd);
   \draw[arr] (cwnd) -- (sched);
-  \draw[arr, dashed] (pev.north east) -- node[right, font=\tiny] {mark/skip EV} (lb.south west);
+  \draw[arr, dashed] (pev.north east) -- node[sloped, above, font=\scriptsize] {mark/skip EV} (lb.south west);
 \end{tikzpicture}
 \caption{The UET send path for a multi-port FEP. Shaded boxes are the
 points that \panscc{} changes: port choice in \texttt{GetSendParams}, the

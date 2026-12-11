@@ -47,7 +47,8 @@ job polar "nscc-reps nscc-reps-to pa-nscc oracle" polarized --set topo.hash_mode
 for c in lia uniform none; do job fair "pa-nscc" $c --set pa.coupling=$c; done
 for e in 64 128 256 512; do job sens "pa-nscc" ev$e --set transport.ev_space=$e; done
 for f in 0.3 0.5 0.7; do job sens "pa-nscc" pmf$f --set pa.port_mark_frac=$f; done
-for a in 2 4 8 16; do job arsens "pa-nscc" ar$a --set pa.ar_every=$a; done
+# PA-NSCC block size (packets per receive-port block)
+for b in 1 4 8 16 32; do job arsens "pa-nscc" b$b --set pa.block=$b; done
 # hard link failure: link-down detected after 1 ms (RFC 7938 7.1: milliseconds);
 # the Spines are updated 10 ms .. 1 s later (measured eBGP convergence after a
 # link-down-triggered withdrawal: 0.14-0.25 s on FRRouting, Willis et al. 2024)

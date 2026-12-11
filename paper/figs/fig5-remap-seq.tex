@@ -2,10 +2,11 @@
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-  font=\scriptsize,
+  font=\footnotesize,
   hdr/.style={draw, fill=gray!10, minimum width=13mm, minimum height=4.5mm, align=center},
   msg/.style={-{Stealth[length=1.4mm]}},
-  note/.style={font=\tiny, align=left, anchor=west}
+  note/.style={font=\scriptsize, align=left, anchor=west},
+  every node/.append style={fill=white, inner sep=1pt}
 ]
   \node[hdr] (c) at (0,0) {CCC};
   \node[hdr] (n) at (2.0,0) {NIC / bond};
@@ -15,11 +16,11 @@
   \draw[msg] (0,-0.6) -- node[above] {EV $e$ $\rightarrow$ port 0} (2.0,-0.6);
   \draw[msg] (2.0,-0.8) -- (4.0,-0.8);
   \draw[msg, dashed] (4.0,-1.1) -- node[above, pos=0.3] {ACK($e$): state of path 0} (0,-1.1);
-  \node[draw, fill=red!10, font=\tiny, align=center] at (2.0,-1.6) {port 0 down:\\ remap 0$\rightarrow$1};
+  \node[draw, fill=red!10, font=\scriptsize, align=center] at (2.0,-1.6) {port 0 down:\\ remap 0$\rightarrow$1};
   \draw[msg] (0,-2.2) -- node[above] {EV $e$ $\rightarrow$ port 0} (2.0,-2.2);
   \draw[msg, red!70] (2.0,-2.4) -- node[above, pos=0.7] {silently via port 1} (6.0,-2.4);
   \draw[msg, dashed, red!70] (6.0,-2.8) -- node[above, pos=0.2] {ACK($e$): state of path 1} (0,-2.8);
-  \node[font=\tiny, align=center, red!70] at (0.9,-3.3) {CCC updates path state\\ of $e$ with the wrong path};
+  \node[font=\scriptsize, align=center, text=red!70] at (0.9,-3.3) {CCC updates path state\\ of $e$ with the wrong path};
 \end{tikzpicture}
 \caption{A remap below the CCC breaks the rule that an EV maps to one port
 (\uespec{3.6.16.6}). Feedback for EV $e$ now describes a path the CCC did

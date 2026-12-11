@@ -37,7 +37,15 @@ transmit port determines the receive port or that each host has one port.
 \emph{Multipath congestion control.} MPTCP's coupled congestion control
 links the windows of subflows so that a multipath flow is not more
 aggressive than a single-path one at a shared bottleneck~\cite{rfc6356}; we
-adapt its linked increase to NSCC sub-windows.
+adapt its linked increase to NSCC sub-windows. Gerstein et al.\ show that
+single-window congestion control collapses under spraying when some paths
+are congested, because it reacts to the latest feedback; MNSCC instead uses
+the median delay of the last few ACKs, keeping one window per
+flow~\cite{mnscc}. They set aside a window per path as hard to implement at
+scale. \panscc{} sits between the two: it keeps one window per receive
+port, two in our setting, because that is the congestion point a dual-homed
+sender cannot otherwise see, and median-based delay estimation could be
+applied within each sub-window.
 
 \emph{Ultra Ethernet.} The design principles of UET are described by
 Hoefler et al.~\cite{uet-design-arxiv} and the protocol by the UE

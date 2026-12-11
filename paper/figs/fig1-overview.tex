@@ -2,7 +2,7 @@
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-  font=\scriptsize,
+  font=\footnotesize,
   sw/.style={draw, rounded corners=1pt, minimum width=9mm, minimum height=4mm, fill=gray!10},
   host/.style={draw, minimum width=17mm, minimum height=5mm, fill=blue!6},
   port/.style={draw, circle, inner sep=0pt, minimum size=2.2mm, fill=white},
@@ -30,18 +30,18 @@
   \draw (sp0) -- (ta.south); \draw (sp1) -- (tb.south);
   \draw (rp0) -- (tc.south); \draw (rp1) -- (td.south);
   % Annotations
-  \node[align=center, text width=24mm] at (1.05,-0.55)
-    {tx port: chosen by the\\ sender's CCC per EV};
-  \node[align=center, text width=27mm] at (4.15,-0.55)
-    {rx port: chosen by Spine\\ ECMP hash, invisible to sender};
-  \node[font=\tiny, align=center] at (2.6,2.9) {rx port = Spine ECMP hash(EV): /32 via ToR-C or ToR-D};
+  \node[align=center, text width=26mm, anchor=north] at (1.05,-0.2)
+    {transmit port: chosen by the\\ sender's CCC per EV};
+  \node[align=center, text width=34mm, anchor=north] at (4.15,-0.2)
+    {receive port: chosen by Spine\\ ECMP hash, invisible to sender};
+  \node[font=\scriptsize, align=center] at (2.6,2.9) {receive port = Spine ECMP hash(EV): /32 via ToR-C or ToR-D};
   % Spine 1 and Spine 2 both forward toward receive port 1 via ToR-D; the
   % overload queues at ToR-D's egress queue to that port (UE 1.1 4.1).
   \draw[hot] (s1.south east) -- (td.north west);
   \draw[hot] (s2.south east) -- (td.north);
   \draw[hot] (td.south) -- (rp1);
-  \node[red!70, font=\tiny, align=left, anchor=west] at (4.75,0.75)
-    {congested: ToR-D egress\\ queue to rx port 1};
+  \node[red!70, font=\scriptsize, align=left, anchor=west] at (4.75,0.75)
+    {congested: ToR-D egress\\ queue to receive port 1};
 \end{tikzpicture}
 \caption{A UET PDC between dual-homed, single-IP hosts. The sender picks the
 transmit port of each EV, but the Spine layer's ECMP hash picks the receive

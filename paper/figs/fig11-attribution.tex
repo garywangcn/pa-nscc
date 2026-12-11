@@ -2,14 +2,14 @@
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-  font=\scriptsize,
+  font=\footnotesize,
   blk/.style={draw, rounded corners=2pt, align=center, fill=gray!8, minimum height=5mm},
   dec/.style={draw, diamond, aspect=2.4, align=center, inner sep=0.5pt, fill=yellow!12},
   arr/.style={-{Stealth[length=1.4mm]}}
 ]
   \node[blk] (sig) at (0,2.7) {ECN-marked ACK / NACK /\\ SACK loss / timeout};
   \node[blk] (ev) at (0,1.75) {EV $e$ of the packet};
-  \node[blk] (rp) at (0,0.85) {rx port $r=\hat\rho(e)$};
+  \node[blk] (rp) at (0,0.85) {receive port $r$: reported,\\ or $\hat\rho(e)$ if lost};
   \node[blk] (nscc) at (3.6,0.85) {NSCC of sub-window $r$};
   \node[dec] (cls) at (0,-0.4) {port $r$ marked $>0.5$\\ and other $<0.25$?};
   \node[blk, fill=green!12] (shift) at (3.6,-0.4) {shift new sends to\\ other port for 1 RTT};
@@ -19,7 +19,8 @@
   \draw[arr] (cls) -- node[above] {yes} (shift);
   \draw[arr] (cls) -- node[right] {no} (skip);
 \end{tikzpicture}
-\caption{Every EV-tagged signal is attributed to a receive port through
+\caption{Every signal is attributed to a receive port: ACKs and NACKs report
+it, and a packet lost without an acknowledgement is mapped through
 $\hat\rho$; port-level congestion moves traffic to the other port instead of
 throttling the PDC.}
 \label{fig:attr}

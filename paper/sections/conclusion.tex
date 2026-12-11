@@ -6,14 +6,17 @@ failures. UET supports them as a single-plane, one-address multi-port
 configuration, but specifies little beyond a transmit-side rule. We showed that the missing piece is the receive port: it is
 chosen by Spine hashing, invisible to the sender, and behind slow failure
 recovery and a single NSCC window that cannot see which port is congested.
-\panscc{} returns the receive port in acknowledgements, learns an EV-to-port
-map per destination, and runs a coupled NSCC sub-window per receive port. In
+\panscc{} reports the receive port in two reserved bits of every
+acknowledgement, coalesces acknowledgements per port, writes an EV-to-port
+map per destination from these reports alone, and runs a coupled NSCC
+sub-window per receive port, at about the acknowledgement rate of NSCC. In
 simulation, its clearest benefit is removing the cost of receive-port skew
 from partially correlated hashing. Against NSCC with the specification's
 timeout-based EV retirement, its failure-domain inference removes the dip
 in the first few hundred microseconds after a receive-port failure; after
 that, the baseline also sends at the remaining port's capacity until
-routing converges. Per-port
+routing converges. Alternating receive ports packet by packet costs nothing in steady state;
+blocks, which hardware may prefer, cost a few percent of goodput. Per-port
 windows move a shared receive port toward a fair allocation; how far, and
 how much tail completion time short bursts pay for it, depends on the
 coupling rule. A coupling that is fair both in the core and at a shared

@@ -2,7 +2,7 @@
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-  font=\scriptsize,
+  font=\footnotesize,
   sw/.style={draw, rounded corners=1pt, minimum width=6.5mm, minimum height=4mm, fill=gray!10, inner sep=1pt},
   host/.style={draw, minimum width=13mm, minimum height=4.5mm, fill=blue!6},
   used/.style={-, thick, blue!60},
@@ -20,9 +20,9 @@
   \node[host] (h2) at (5.0,0) {server 2};
   \draw (h1.north west) ++(0.25,0) -- (ta.south); \draw (h1.north east) ++(-0.25,0) -- (tb.south);
   \draw (h2.north west) ++(0.25,0) -- (tc.south); \draw (h2.north east) ++(-0.25,0) -- (td.south);
-  \node[font=\tiny, align=left, anchor=west] at (-0.3,2.75)
+  \node[font=\scriptsize, align=left, anchor=west] at (-0.3,2.75)
     {ToR picks $s = h \bmod 8$, Spine picks the next ToR with $h \bmod 2 = s \bmod 2$ (same $h$)};
-  \node[font=\tiny, align=center] at (5.0,-0.55)
+  \node[font=\scriptsize, align=center] at (5.0,-0.55)
     {solid: used \quad dotted: never used (half the Spine$\rightarrow$ToR links)};
 \end{tikzpicture}
 \caption{Full hash polarization: with the same hash value at the ToR and the

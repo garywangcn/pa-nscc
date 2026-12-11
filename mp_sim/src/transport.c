@@ -32,11 +32,22 @@ struct pdc {
 	pdc_done_fn done_cb;
 	void *arg;
 	/* receiver side */
-	uint8_t *got;
+	uint8_t *got;			/* 0: missing; port-aware: 1 + ingress port */
+	uint8_t *rep;			/* port-aware: already acknowledged to the sender */
 	uint32_t r_cack;
+	uint32_t r_rep_cack;		/* CACK last sent; never beyond r_cack */
 	uint64_t r_rcvd;
 	int r_since_ack;
 	uint64_t acks_rx[2];
+	/* per-port ACK coalescing (port-aware PDCs): the PSNs received on
+	 * one port since that port's last ACK */
+	struct portgrp {
+		uint32_t base, hi;
+		uint64_t bits;
+		int n;
+		uint32_t gen;		/* for the coalescing timer */
+		struct { uint32_t psn; uint16_t ev; bool m, retx; } trig;
+	} g[2];				/* one open group per ingress port */
 };
 
 struct host {
@@ -57,6 +68,7 @@ struct transport {
 	void **dst_state;		/* [H*H] PA shared maps */
 	simtime_t rto, reorder;
 	uint32_t test_drop_psn;
+	ctrl_tap_fn test_tap;
 };
 
 static void host_kick(struct transport *tr, int h, simtime_t now);
@@ -73,7 +85,7 @@ static struct resolved mkres(const struct pdc *p, uint32_t psn)
 {
 	const struct txrec *r = &p->rec[psn];
 
-	return (struct resolved){ psn, r->ev, r->lport, r->bytes, r->tx_time, r->rtx_count > 0 };
+	return (struct resolved){ psn, r->ev, r->lport, r->bytes, r->tx_time, r->rtx_count > 0, false };
 }
 
 /* ---------- sending ---------- */
@@ -254,9 +266,120 @@ static void send_ctrl(struct transport *tr, int host, int8_t prefer, struct pkt 
 	struct host *h = &tr->hosts[host];
 	int port = prefer >= 0 ? prefer : 0;
 
+	if (tr->test_tap) {
+		tr->test_tap(k);
+		free(k);
+		return;
+	}
 	if (!h->up_det[port] && h->up_det[1 - port])
 		port = 1 - port;
 	topo_host_send(tr->t, host, port, k);
+}
+
+/* Per-port ACK. Every packet that an acknowledgement newly acknowledges
+ * arrived on the port it reports, in two reserved pds.flags bits:
+ *  - CACK advances only over packets of this port and packets that earlier
+ *    acknowledgements already reported; it stops at the first unreported
+ *    packet of the other port, which that port's own ACK will cover. A CACK
+ *    below the true cumulative point is always valid.
+ *  - packets of the group beyond the new CACK go into the SACK bitmap (or,
+ *    for a single packet, ack_psn alone).
+ * CACK and loss detection stay per PDC over the shared PSN space; only what
+ * one message newly covers is per port. */
+static void flush_port_ack(struct transport *tr, struct pdc *p, int port)
+{
+	struct portgrp *g = &p->g[port];
+	struct pkt *k;
+	uint32_t c = p->r_rep_cack, base;
+	uint8_t mine = (uint8_t)(1 + port);
+
+	if (!g->n)
+		return;
+	while (c < p->r_cack && (p->got[c] == mine || p->rep[c]))
+		p->rep[c++] = 1;
+	p->r_rep_cack = c;
+	k = calloc(1, sizeof(*k));
+	k->type = PKT_ACK;
+	k->src = (uint16_t)p->dst; k->dst = (uint16_t)p->src; k->pdc = p->id;
+	k->psn = g->trig.psn;
+	k->cack_psn = c;
+	base = g->base > c ? g->base : c;
+	k->sack_base = base;
+	for (uint32_t i = 0; i < 64 && base + i <= g->hi; i++)
+		if (base + i >= g->base && ((g->bits >> (base + i - g->base)) & 1)) {
+			k->sack_bits |= 1ull << i;
+			p->rep[base + i] = 1;
+		}
+	k->port_ack = true;
+	k->rcvd_bytes = p->r_rcvd;
+	k->ack_ev = g->trig.ev; k->ack_m = g->trig.m; k->ack_retx = g->trig.retx;
+	k->ack_rx_port = (int8_t)port;
+	k->size = PKT_ACK_SIZE;
+	send_ctrl(tr, p->dst, (int8_t)port, k);
+	g->n = 0;
+	g->bits = 0;
+	g->gen++;
+}
+
+/* Coalescing timer: a group that stops growing is acknowledged after
+ * ack_delay, so a port that receives no more packets still reports. */
+struct gtimer { struct pdc *p; int port; uint32_t gen; };
+
+static void ev_gtimer(void *ctx, void *arg, simtime_t now)
+{
+	struct transport *tr = ctx;
+	struct gtimer *t = arg;
+
+	(void)now;
+	if (t->p->g[t->port].n && t->p->g[t->port].gen == t->gen)
+		flush_port_ack(tr, t->p, t->port);
+	free(t);
+}
+
+/* Each ingress port has its own open group, flushed independently, because
+ * both receive links deliver at the same time and arrivals interleave. */
+static void rx_data_port(struct transport *tr, struct pdc *p, struct pkt *d, simtime_t now)
+{
+	int port = d->rx_port;
+	struct portgrp *g = &p->g[port];
+	bool force = false;
+
+	if (g->n) {			/* keep the group within one 64-PSN bitmap */
+		uint32_t lo = d->psn < g->base ? d->psn : g->base;
+		uint32_t hi = d->psn > g->hi ? d->psn : g->hi;
+
+		if (hi - lo >= 64)
+			flush_port_ack(tr, p, port);
+		else if (d->psn < g->base) {
+			g->bits <<= g->base - d->psn;
+			g->base = d->psn;
+		}
+	}
+	if (!p->got[d->psn]) {
+		p->got[d->psn] = (uint8_t)(1 + port);
+		p->r_rcvd += d->size;
+		while (p->r_cack < p->npkts && p->got[p->r_cack])
+			p->r_cack++;
+	} else {
+		force = true;			/* duplicate: ACK at once */
+	}
+	if (!g->n) {
+		struct gtimer *t = malloc(sizeof(*t));
+
+		*t = (struct gtimer){ p, port, g->gen };
+		sim_at(tr->s, now + tr->c.ack_delay, ev_gtimer, tr, t);
+		g->base = g->hi = d->psn;
+	}
+	if (d->psn > g->hi)
+		g->hi = d->psn;
+	g->bits |= 1ull << (d->psn - g->base);
+	g->n++;
+	g->trig.psn = d->psn; g->trig.ev = d->ev; g->trig.m = d->ecn; g->trig.retx = d->retx;
+	if (g->n >= tr->c.ack_every || d->ar || force || p->r_cack == p->npkts) {
+		flush_port_ack(tr, p, port);
+		if (p->r_cack == p->npkts)
+			flush_port_ack(tr, p, 1 - port);	/* the other port's last packets */
+	}
 }
 
 static void rx_data(struct transport *tr, struct pdc *p, struct pkt *d, simtime_t now)
@@ -274,6 +397,10 @@ static void rx_data(struct transport *tr, struct pdc *p, struct pkt *d, simtime_
 		k->ack_retx = d->retx; k->trimmed = true;
 		k->size = PKT_ACK_SIZE;
 		send_ctrl(tr, p->dst, d->rx_port, k);
+		return;
+	}
+	if (ccc_port_aware(p->scheme)) {
+		rx_data_port(tr, p, d, now);
 		return;
 	}
 	if (!p->got[d->psn]) {
@@ -346,14 +473,22 @@ static void rx_ack(struct transport *tr, struct pdc *p, struct pkt *a, simtime_t
 
 	if (p->done)
 		return;
-	for (uint32_t psn = p->s_cack; psn < a->cack_psn && n < 4000; psn++)
-		ack_psn(p, psn, buf, &n);
+	/* In a per-port ACK every newly acknowledged packet, whether covered by
+	 * CACK, ack_psn or the SACK bitmap, arrived on the reported port. */
 	for (int i = 0; i < 64; i++)
 		if ((a->sack_bits >> i) & 1) {
 			uint32_t psn = a->sack_base + (uint32_t)i;
-			if (psn < p->npkts && n < 4000)
-				ack_psn(p, psn, buf, &n);
+			if (psn >= p->npkts || n >= 4000)
+				continue;
+			ack_psn(p, psn, buf, &n);
 		}
+	for (uint32_t psn = p->s_cack; psn < a->cack_psn && n < 4000; psn++)
+		ack_psn(p, psn, buf, &n);
+	if (a->psn < p->npkts && n < 4000)
+		ack_psn(p, a->psn, buf, &n);
+	if (a->port_ack)
+		for (int i = 0; i < n; i++)
+			buf[i].port_known = true;
 	while (p->s_cack < p->npkts && p->rec[p->s_cack].state == TX_ACKED)
 		p->s_cack++;
 	tr_rec = &p->rec[a->psn];
@@ -451,6 +586,7 @@ void transport_free(struct transport *tr)
 		free(p->rec);
 		free(p->rtxq);
 		free(p->got);
+		free(p->rep);
 		free(p);
 	}
 	for (int i = 0; i < tr->H * tr->H; i++)
@@ -495,6 +631,7 @@ struct pdc *pdc_open_ex(struct transport *tr, int src, int dst, uint64_t bytes, 
 	p->rec = calloc(p->npkts, sizeof(*p->rec));
 	p->rtxq = calloc(p->npkts, sizeof(*p->rtxq));
 	p->got = calloc(p->npkts, 1);
+	p->rep = calloc(p->npkts, 1);
 	p->start = start;
 	p->done_cb = done;
 	p->arg = arg;
@@ -531,6 +668,18 @@ void transport_host_port_state(struct transport *tr, int host, int port, bool up
 }
 
 void transport_test_drop_psn(struct transport *tr, uint32_t psn) { tr->test_drop_psn = psn; }
+void transport_test_tap(struct transport *tr, ctrl_tap_fn fn) { tr->test_tap = fn; }
+
+void transport_test_rx(struct transport *tr, struct pdc *p, uint32_t psn, int port, simtime_t now)
+{
+	struct pkt d = { 0 };
+
+	d.type = PKT_DATA;
+	d.src = (uint16_t)p->src; d.dst = (uint16_t)p->dst; d.pdc = p->id;
+	d.psn = psn; d.rx_port = (int8_t)port;
+	d.size = pkt_payload(p, psn) + (uint32_t)tr->c.hdr_bytes;
+	rx_data(tr, p, &d, now);
+}
 bool pdc_done(const struct pdc *p) { return p->done; }
 simtime_t pdc_start(const struct pdc *p) { return p->start; }
 simtime_t pdc_end(const struct pdc *p) { return p->end; }

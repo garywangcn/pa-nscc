@@ -46,5 +46,11 @@ uint64_t transport_rx_bytes(const struct transport *tr, int host, int port);
 
 /* Test hook: drop the first transmission of this PSN of every PDC. */
 void transport_test_drop_psn(struct transport *tr, uint32_t psn);
+/* Test hooks: hand the receiver a data packet that arrived on `port`, and
+ * capture the acknowledgements it sends (the callback owns nothing). */
+struct pkt;
+typedef void (*ctrl_tap_fn)(const struct pkt *k);
+void transport_test_rx(struct transport *tr, struct pdc *p, uint32_t psn, int port, simtime_t now);
+void transport_test_tap(struct transport *tr, ctrl_tap_fn fn);
 
 #endif

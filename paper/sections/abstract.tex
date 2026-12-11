@@ -13,8 +13,10 @@ transmit-port bindings that the host can silently break, uneven load on the
 receiver's two ports, slow recovery from port failures, and a single
 congestion window that cannot see which receive port is congested. We propose
 \panscc, a port-aware extension of UET's network-signal-based congestion
-control that needs one wire change: acknowledgements carry the ingress
-port. The sender learns an entropy-to-receive-port map per destination,
+control whose wire change fits into two reserved header bits: every
+acknowledgement reports the receive port of the packets it covers, and the
+receiver coalesces acknowledgements per port. The sender keeps the
+resulting entropy-to-receive-port map per destination,
 runs one coupled congestion window per receive port, attributes every
 congestion signal to a port, and infers the failure domain (a receive
 port, a transmit port, or a set of paths) from where timeouts of many
@@ -24,11 +26,14 @@ using the timeout-based entropy retirement that the specification suggests.
 The largest gain is under receive-port skew: when 90\% of the entropy
 values hash to one receive port, \panscc{} sends 399 instead of 226\,Gb/s.
 Under failures the gain is smaller: after a hard receive-port failure,
-\panscc{} never drops below 195\,Gb/s while the baseline dips to 20\,Gb/s
+\panscc{} never drops below 184\,Gb/s while the baseline dips to 20\,Gb/s
 for about 200\,$\mu$s, after which both send at the remaining port's
 capacity until routing converges. With uniform coupling, per-port windows leave a
-single-path flow on a shared receive port 66\,Gb/s of its fair 100 instead
-of 36 (111 with linked coupling), at a cost of up to 28\% (34\%) higher p99
-completion time for short bursts into that port; in steady state \panscc{}
-matches NSCC, and under fully correlated hashing it is 4\% below it.
+single-path flow on a shared receive port 82\,Gb/s of its fair 100 instead
+of 36, at a cost of up to 8\% higher p99 completion time for short bursts
+into that port. Alternating receive ports packet by packet, \panscc{} matches
+NSCC in steady state (393 against 387\,Gb/s) and under fully correlated
+hashing, at an acknowledgement rate within 4\% of NSCC's; sending in
+blocks of eight packets per receive port, which hardware may prefer, costs
+3.5\% of steady-state goodput.
 \end{abstract}

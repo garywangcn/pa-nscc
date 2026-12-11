@@ -2,7 +2,7 @@
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-  font=\scriptsize,
+  font=\footnotesize,
   blk/.style={draw, rounded corners=2pt, align=center, fill=gray!8, minimum height=5mm},
   dec/.style={draw, diamond, aspect=2.2, align=center, inner sep=0.5pt, fill=yellow!12},
   arr/.style={-{Stealth[length=1.4mm]}}
@@ -18,7 +18,7 @@
   \draw[arr] (pi) -- (w); \draw[arr] (md) -- (w);
   \draw[arr] (w) -- (sat);
   \draw[arr] (sat) -- node[above] {yes} (off);
-  \node[font=\tiny, align=left, anchor=west] at (-1.0,-1.75)
+  \node[font=\scriptsize, align=left, anchor=west] at (-1.0,-1.75)
     {window settles where port 1 is controlled: PDC rate $\approx 2c_1$, not $c_0+c_1$};
 \end{tikzpicture}
 \caption{NSCC's per-ACK decisions (\uespec{3.6.13}) when receive port 1 is

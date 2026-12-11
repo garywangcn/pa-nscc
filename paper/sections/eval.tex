@@ -19,8 +19,8 @@ incast scenarios), so we show it where losses occur and NSCC-REPS
 elsewhere. Where the specification leaves a choice we bind
 $\tau(e)=e \bmod 2$, keep an eight-entry recycling ring, and infer loss from
 SACK with a three-RTT reordering window. Every data point is the mean over
-five seeds with 95\% confidence intervals; the suite has 685 runs. Unless
-stated otherwise, \panscc{} uses uniform coupling (\S\ref{sec:eval-fair}).
+five seeds with 95\% confidence intervals; the suite has 690 runs. Unless
+stated otherwise, \panscc{} uses uniform coupling (\S\ref{sec:eval-fair}) and strict alternation, $B=1$ (\S\ref{sec:eval-ar}).
 
 \begin{table}[t]
 \centering
@@ -64,9 +64,9 @@ while the period lasts, so longer periods give higher averages. NSCC-REPS+TO ret
 after its first timeout: its goodput drops to 20\,Gb/s, reaches 90\% of the
 remaining port's capacity 223\,$\mu$s after the failure, and averages
 198\,Gb/s with 10\,ms convergence and 200\,Gb/s for the longer ones.
-\panscc{} declares the receive port dead 20.7\,$\mu$s after the failure;
+\panscc{} declares the receive port dead 21.8\,$\mu$s after the failure;
 because it stops scheduling the port as soon as its sub-window's ACKs stop,
-its 5\,$\mu$s goodput samples never fall below 195\,Gb/s, and it averages
+its 5\,$\mu$s goodput samples never fall below 184\,Gb/s, and it averages
 200\,Gb/s for every convergence time, like ORACLE. With convergence times
 measured in practice, the specification's timeout rule thus recovers almost
 all of the capacity; the gain of inferring the failure domain is the first
@@ -96,9 +96,9 @@ receive ports in the same proportion: its goodput falls from 388--399\,Gb/s
 to 308--344\,Gb/s at 65\%, 265--283\,Gb/s at 75\% (HPN's 3:1) and
 221--226\,Gb/s at 90\%, because the busier port saturates while the other
 idles. \panscc{} chooses EVs per receive port and stays at
-399\,Gb/s across the range (ORACLE: 400\,Gb/s). With permutation traffic on
+399\,Gb/s across the range, as does ORACLE. With permutation traffic on
 the full fabric, NSCC-REPS falls from 387 to 247\,Gb/s at 90\%, while
-\panscc{} falls only from 394 to 383\,Gb/s; the remaining loss comes from congestion in the fabric that the
+\panscc{} falls only from 393 to 382\,Gb/s; the remaining loss comes from congestion in the fabric that the
 skew concentrates on fewer Spine$\rightarrow$ToR links. Timeout handling
 plays no role here, and this is where knowing the receive port matters
 most.
@@ -111,18 +111,19 @@ port~0): one PDC, and permutation traffic on the full fabric.}{fig:eval-skew}
 
 \S\ref{sec:prob-motiv} showed that a sprayed PDC with one window starves a
 single-path flow that shares one of its receive ports: the flow keeps
-6--36\,Gb/s of its fair 100\,Gb/s. \panscc{} leaves it 66\,Gb/s with
-uniform coupling and 111\,Gb/s with linked (LIA) coupling, which gives the
+20--36\,Gb/s of its fair 100\,Gb/s. \panscc{} leaves it 82\,Gb/s with
+uniform coupling and 93\,Gb/s with linked (LIA) coupling, which gives the
 sub-window of the shared port a smaller increase; without coupling the
-flow keeps 46\,Gb/s. ORACLE, which steers toward the shorter queue but uses
-the same windows, leaves it 55\,Gb/s. Per-port windows thus move the
+flow keeps 49\,Gb/s. ORACLE, which steers toward the shorter queue but uses
+the same windows, leaves it 93\,Gb/s. Per-port windows thus move the
 allocation toward the fair one, and the coupling rule decides how far. The
-PDC pays for it: it sends 334\,Gb/s with uniform and 288\,Gb/s with LIA
-coupling, against 363\,Gb/s for NSCC-REPS, which takes the competitor's
-share.
-Figure~\ref{fig:eval-sens} shows that the result with uniform coupling
-holds for EV spaces of 64--512 (competitor 55--66\,Gb/s) and for values of
-\texttt{port\_mark\_frac} of 0.3--0.7 (62--66\,Gb/s).
+PDC pays for it: it sends 318\,Gb/s with uniform and 306\,Gb/s with LIA
+coupling, close to the fair 300, against 363\,Gb/s for NSCC-REPS, which
+takes the competitor's share. With blocks of $B=8$, the competitor keeps
+95\,Gb/s with uniform coupling, the one scenario in which blocks help.
+Figure~\ref{fig:eval-sens} shows that with uniform coupling the competitor
+keeps 66--83\,Gb/s for EV spaces of 64--512 and for values of
+\texttt{port\_mark\_frac} of 0.3--0.7 (78--84\,Gb/s).
 
 \datafig{sens}{\panscc{} in the shared-receive-port scenario of
 Figure~\ref{fig:motiv}, varying the EV space and
@@ -130,13 +131,14 @@ Figure~\ref{fig:motiv}, varying the EV space and
 
 \emph{Incast with a shared port.} $M$ senders start a 2\,MB burst toward the
 same receiver while the single-path flow uses its port~1
-(Figure~\ref{fig:eval-incast}). \panscc's p99 burst completion time is 119,
-251, 411 and 754\,$\mu$s for $M=2,4,8,16$, against 107, 196, 388 and
+(Figure~\ref{fig:eval-incast}). \panscc's p99 burst completion time is 108,
+211, 392 and 755\,$\mu$s for $M=2,4,8,16$, against 107, 196, 388 and
 747\,$\mu$s for NSCC-REPS, while the competitor's goodput is the same.
-The cost depends on how the per-port sub-windows are coupled: with LIA the p99 is 134, 263, 435
-and 756\,$\mu$s, and without coupling 109, 223, 386 and 752\,$\mu$s. The
-cost is largest at $M=4$ (28\% with uniform coupling) and vanishes at
-$M=16$, where the receiver is saturated regardless.
+The cost depends on how the per-port sub-windows are coupled: with LIA the
+p99 is 117, 221, 398 and 757\,$\mu$s, and without coupling 103, 206, 379
+and 735\,$\mu$s. The cost is largest at $M=4$ (8\% with uniform coupling,
+13\% with LIA) and vanishes at $M=16$, where the receiver is saturated
+regardless.
 
 \datafig{incast}{Incast of $M$ 2\,MB bursts to a receiver whose port~1 is
 shared with a single-path flow: p99 burst completion time and the
@@ -147,65 +149,71 @@ competitor's goodput.}{fig:eval-incast}
 
 With long-lived permutation traffic on the full 128-host fabric, all
 spraying schemes reach 374--394\,Gb/s per PDC and ROCELAG, which uses one
-port, 180\,Gb/s (Figure~\ref{fig:eval-steady}). \panscc{} reaches
-394\,Gb/s, NSCC-REPS and NSCC-REPS+TO 387\,Gb/s. \panscc{} keeps each
-host's two receive ports within 2.5\% of each other at the 99th percentile,
-against 11.6\% for NSCC-REPS.
+port, 180\,Gb/s (Figure~\ref{fig:eval-steady}). NSCC-REPS and NSCC-REPS+TO
+reach 387\,Gb/s and \panscc{} 393\,Gb/s, 1.4\% more; with blocks of
+$B=8$ it would reach 374\,Gb/s (\S\ref{sec:eval-ar}). \panscc{} keeps each
+host's two receive ports within 1.3\% of each other at the 99th percentile, against 11.6\% for
+NSCC-REPS.
 
 \datafig{steady}{Long-lived permutation traffic: goodput per PDC and the
 distribution of the receive-port imbalance per host.}{fig:eval-steady}
 
 When the ToR and Spine hash stages are fully correlated, every scheme loses
 about a third of its goodput (Figure~\ref{fig:eval-polar}): NSCC-REPS and
-NSCC-REPS+TO fall to 248\,Gb/s, ORACLE to 245\,Gb/s and \panscc{} to
-239\,Gb/s. Half of the Spine$\rightarrow$ToR links carry no traffic
+NSCC-REPS+TO fall to 248\,Gb/s, \panscc{} to 247\,Gb/s and ORACLE to
+248\,Gb/s. Half of the Spine$\rightarrow$ToR links carry no traffic
 (Figure~\ref{fig:polarization}) and no EV can reach them; the remedy is
 independent hashing per tier, as HPN's dual-plane design
 illustrates~\cite{qian2024hpn}. Choosing other EVs cannot help under full
 polarization, whereas under partial polarization resampling the EV set could
 restore path diversity toward the underused receive port
-(\S\ref{sec:discussion}). \panscc's 4\% deficit is partly due to its
-sub-windows being more conservative at the shared Spine bottlenecks.
+(\S\ref{sec:discussion}). With blocks of $B=8$, \panscc{} falls further,
+to 226\,Gb/s, because its bursts concentrate on the
+Spine$\rightarrow$ToR links that remain.
 
 \datafig{polar}{Goodput per PDC with independent and fully correlated hash
 stages.}{fig:eval-polar}
 
-\subsection{Cost of Port Information and Acknowledgement Requests}
+\subsection{Cost of Port Information and Block Size}
 \label{sec:eval-ar}
 
-Requesting an ACK on every fourth packet per receive port raises the ACK
-rate on permutation traffic from 0.306 ACKs per data packet (NSCC-REPS) to
-0.423, about 38\% more. Requesting an ACK every 8 or 16 packets lowers the
-rate to 0.369 and 0.347 without changing goodput (394\,Gb/s,
-Figure~\ref{fig:eval-arsens}), so the interval can be tuned to the NIC; a
-receiver that coalesced per ingress port would remove the extra ACKs. The
-port also makes each acknowledgement larger: an ACK\_CC header is 12+20
-bytes and an ACK\_CCX header 12+28 bytes (\uespec{3.5.10.8},
-\uespec{3.5.10.9}), 8 bytes more per ACK. Counting these PDS headers only,
-against 4200-byte data packets, acknowledgements use about 0.23\% of the
-data rate in the reverse direction for NSCC-REPS (0.306 ACK\_CC per packet)
-and 0.40\% for \panscc{} (0.423 ACK\_CCX per packet); lower-layer headers add
-the same cost per ACK to both, and the packet rate the NIC must process, not the bytes,
-is the real cost. NACKs are sent only for trimmed packets, which are rare
-in steady state. In the incast scenario, \panscc{} trims more packets at the
-receiver's ports than NSCC-REPS (0.104 against 0.060 per delivered packet
-at $M=8$), because its sub-windows push the uncongested port harder; each
-of those NACKs is a NACK\_CCX carrying the port. Our simulator does not
-model header sizes, so these byte counts are computed, not measured.
+Because the receive port travels in two reserved bits and the receiver
+coalesces per port, \panscc{} needs no larger acknowledgements and few
+extra ones. On permutation traffic it sends 0.318 ACKs per data packet with
+strict alternation ($B=1$), against 0.306 for NSCC-REPS, 4\% more. Both use 32-byte
+ACK\_CC headers (12+20 bytes, \uespec{3.5.10.8}), about 0.24\% (NSCC-REPS: 0.23\%) of the data
+rate in the reverse direction for 4200-byte packets, counting PDS headers
+only. The block size does not change this either: from strict alternation
+($B=1$) to $B=32$ the rate stays between 0.315 and 0.325
+(Figure~\ref{fig:eval-arsens}), because the receiver keeps one open group
+per port and both groups fill at the same rate. Blocks do cost goodput,
+however: 393\,Gb/s with $B=1$, 378 with $B=4$, 374 with $B=8$ and 371--372
+with $B=16$--32. A block sends up to $B$ packets toward one receive port at
+the rate of both transmit ports, and with many PDCs these bursts add up at
+the receive ports. Strict alternation is therefore our default; $B=8$ is an
+option for hardware that cannot switch sub-windows on every packet
+(\S\ref{sec:design-sched}). Blocks are not worse everywhere: in the
+shared-receive-port scenario, $B=8$ leaves the competitor 95\,Gb/s
+instead of 82 (\S\ref{sec:eval-shared}). NACKs are sent only for
+trimmed packets, which are rare in steady state. In the incast scenario,
+\panscc{} trims more packets at the receiver's ports than NSCC-REPS (0.109
+against 0.060 per delivered packet at $M=8$), because its sub-windows push
+the uncongested port harder. Our simulator does not model header sizes, so
+the byte counts are computed, not measured.
 
-\datafig{arsens}{Goodput and ACKs per data packet versus the per-port
-ACK-request interval (permutation traffic).}{fig:eval-arsens}
+\datafig{arsens}{Goodput and ACKs per data packet versus the block size $B$
+(permutation traffic).}{fig:eval-arsens}
 
 \subsection{Fairness and Coupling}
 \label{sec:eval-fair}
 
 Eight PDCs, half \panscc{} and half NSCC-REPS, share ToR uplinks that are
 4:1 oversubscribed (Figure~\ref{fig:eval-fair}). Uncoupled sub-windows make
-a \panscc{} PDC take 126\,Gb/s against 72\,Gb/s for NSCC-REPS, as two
-independent windows would. Linked increases overcorrect: 81 against
-117\,Gb/s. Uniform coupling, $k_i=1/K$, gives 98 against 100\,Gb/s and a
-Jain index of 0.992, and is our default. No rule is best everywhere: LIA
-protects a competitor on a shared receive port best (111\,Gb/s against 66
+a \panscc{} PDC take 125\,Gb/s against 74\,Gb/s for NSCC-REPS, as two
+independent windows would. Linked increases overcorrect: 80 against
+118\,Gb/s. Uniform coupling, $k_i=1/K$, gives 98 against 100\,Gb/s and a
+Jain index of 0.991, and is our default. No rule is best everywhere: LIA
+protects a competitor on a shared receive port best (93\,Gb/s against 82
 with uniform coupling, \S\ref{sec:eval-shared}) but is unfair in the core
 and has the highest burst tail, while uncoupled windows have the lowest
 burst tail and the least fairness. RFC~6356's bound assumes a loss-based
