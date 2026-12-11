@@ -80,7 +80,7 @@
 
 ## Design text
 - [x] §4.1: state explicitly that a NACK for a trimmed packet also returns the ingress port,
-      encoded via NACK_CCX nccx_type (UE 1.1 §3.5.10.13), consistent with §7. Already
+      now encoded in NACK flags[2:1] (UE 1.1 §3.5.10.12), consistent with §7. Already
       implemented in mp_sim (transport.c rx_data trimmed branch; ccc_pa.c pa_loss learns it).
 
 - [x] Table 2 / §6 intro: say NSCC-OBL and NSCC-REPS are our labels and explain them briefly:
@@ -102,24 +102,17 @@
       8 packets per port (about half the extra ACKs, slower per-port feedback).
       Consider evaluating the receiver per-port coalescing variant in mp_sim.
 
-- [x] Wire encoding of the rx port — make explicit in §4.1 (solution) and the design spec:
-      - Spec baseline: no ACK format carries the ingress port (ACK, ACK_CC, ACK_CCX); NSCC needs
-        ACK_CC and/or ACK_CCX (§3.5.10.8-9), so ACK_CCX support is NOT mandatory in UE 1.1;
-        today's ccx_types are NSCC_CSIG (0) and RCCC_CSIG (Tables 3-94/3-95).
-      - Our scheme: rx port carried ONLY in ACK_CCX with a new ccx_type, and in NACK_CCX with a
-        new nccx_type; basic ACK and ACK_CC do not carry it (ACK_CC cc_flags rsvd bits = only an
-        alternative, mention in one sentence). Both ends MUST support the new types to get
-        PA-NSCC; otherwise fall back to single-window NSCC.
-      - Coalesced ACK / SACK: only the triggering PSN's port is reported; other PSNs covered by
-        CACK/SACK get their port inferred from the sender's PSN->EV record and rho-hat (state it
-        is inference, wrong while rho-hat is stale). Optional exact variant: 64-bit port bitmap
-        aligned with sack_bitmap, or per-port byte counters.
-      - Bit budget: lay out the 128-bit ack_ccx_state of the new ccx_type — NSCC fields
-        (rcvd_bytes, ooo_count, rc, rcvr_cwnd_pend), port bits, optional CSIG, optional
-        64-bit port bitmap — and check it fits.
-      - How endpoints agree on the ACK type (configuration vs negotiation); UE 1.1 has no
-        negotiation procedure for it.
-      - Note the simulator abstracts the encoding (ack_rx_port field on every ACK/NACK).
+- [x] Wire encoding of the receive port (current design, §4.1 and Table tab:enc):
+      - ACK_CC / ACK_CCX: cc_flags[1:0] (cc_flags is 4 reserved bits, UE 1.1 §3.5.10.8-9).
+      - NACK / NACK_CCX: pds.flags[2:1] (three reserved low bits, §3.5.10.12-13).
+      - Value = port index + 1; 00 = not reported. No new ccx_type / nccx_type.
+      - Plain ACK (type 7) is not used for data by multi-port PDCs: its reserved bits 6 and 0
+        are not adjacent and the reference provider uses bit 6 as EPSN. The only plain ACK left
+        is the ACK to a Close Command CP (§3.5.8.2.1.2, §3.5.16.4), which reports no port.
+      - Receiver coalesces per receive port; CACK advances only over packets of the reporting
+        port or already-reported packets, so every ACK newly covers one port (no inference).
+      - Endpoints agree by configuration; UE 1.1 has no negotiation for it.
+      - The simulator carries the port as a field and counts every ACK as ACK_CC (32 B).
 
 ## Open items
 - [x] Author affiliation (only remaining \pending in the PDF).
@@ -129,15 +122,13 @@
 - [x] Final independent review of the simulator (plan 2) and the updated paper text (done in plan 4).
 
 ## ACK_CCX / NACK_CCX overhead (raised 2026-12-07)
-- [x] §6.5: besides ACK count (0.306 -> 0.423 ACK/pkt), report the per-ACK size: NSCC-REPS sends
-      every ACK as ACK_CC (12+20 = 32 B), PA-NSCC every ACK as ACK_CCX (12+28 = 40 B)
-      (UE 1.1 §3.5.10.8/9): PDS-header bytes 0.23% -> 0.40% of data (4200 B packets);
-      lower-layer headers are the same per ACK for both.
+- [x] §6.5: superseded. Both schemes now send ACK_CC (12+20 = 32 B); PA-NSCC sends 0.318
+      ACK/pkt vs 0.306 for NSCC-REPS (B=1), PDS-header bytes 0.24% vs 0.23% of data.
 - [x] Report NACK (= trim) counts: steady state negligible (PA-NSCC 0, NSCC-REPS 0.0001/pkt);
       incast M=8 with shared port PA-NSCC 0.103 vs NSCC-REPS 0.060 NACK/pkt (+70%), same cause
       as the burst-FCT cost (coupled per-port sub-windows).
 - [x] Model ACK sizes per format in mp_sim: not needed. Each scheme uses one format for all ACKs
-      (baseline ACK_CC, PA-NSCC ACK_CCX; NACKs likewise NACK / NACK_CCX), so the byte overhead
+      (both schemes ACK_CC; NACKs NACK), so the byte overhead
       is exactly ACK count x header size; the reverse path is < 1% loaded, so the size has no
       effect on the forward results. (decided 2026-12-08)
 - [x] Note rx_trims counts trims at ToR->host ports only.
@@ -183,7 +174,7 @@ R -> A when EVs report rx_port = r again and fresh mapped(r) >= 8 ; any -> L on 
 - [x] PDC B stays DEAD when PDC A goes ROUTED and clears shared entries.
 - [x] test_reps_to_retires_timed_out_ev does not check reuse after expiry.
 - [x] NSCC-REPS+TO not in the polar scenario; to_retire sensitivity sweep.
-(ACK overhead resolved: ACK_CC 32 B, ACK_CCX 40 B -> 0.23% vs 0.40%, in results_numbers.)
+(ACK overhead resolved: both ACK_CC 32 B -> 0.23% vs 0.24%, in results_numbers.)
 
 ## Notes (2026-12-07)
 - Micro-incast experiment: implemented as the receive-port skew scenarios (one PDC, total =

@@ -59,7 +59,7 @@ rerouting, should adapt when the last hop has two ports.
 
 \textbf{Design (\S\ref{sec:design}).} We propose \panscc, a port-aware
 extension of NSCC whose wire change fits into two reserved header bits:
-every acknowledgement reports the receive port of the packets it covers,
+each acknowledgement of data reports the receive port of the packets it covers,
 and the receiver coalesces acknowledgements per receive port so that the
 report is exact. From this, the sender sets an EV-to-receive-port map
 shared by all PDCs to the same destination without any learning procedure,

@@ -8,7 +8,7 @@ receive port each EV reaches, it can account for each port separately,
 balance across them before congestion builds, and recognize a port failure
 as one event. Figure~\ref{fig:arch} shows the components. The reliability
 layer of the PDC (PSNs, SACK, retransmission) is unchanged; all changes are
-in the CCC and in one acknowledgement field.
+in the CCC and in two reserved bits of the acknowledgement formats.
 
 \input{figs/fig10-pansc-arch}
 
@@ -17,18 +17,45 @@ in the CCC and in one acknowledgement field.
 
 \emph{Encoding.} No UE~1.1 acknowledgement format carries the receive port:
 neither ACK, nor ACK\_CC, nor ACK\_CCX, nor the NACK formats. \panscc{}
-puts it into reserved bits that every acknowledgement already has. The
-flags of an ACK are \texttt{[rsvd, m, retx, p, req, rsvd]}, two reserved
-bits (\uespec{3.5.10.7}); ACK\_CC and ACK\_CCX begin with the same 12 bytes
-(\uespec{3.5.10.8}, \uespec{3.5.10.9}), so they carry the same two bits. The
-flags of a NACK are \texttt{[rsvd, m, retx, nt, rsvd]} with four reserved
-bits (\uespec{3.5.10.12}), and NACK\_CCX begins with the NACK header
-(\uespec{3.5.10.13}). \panscc{} assigns two of these bits to the receive
-port and encodes the port index plus one: \texttt{00} means that the
+puts it into two reserved bits that the formats it uses already have
+(Table~\ref{tab:enc}). ACK\_CC and ACK\_CCX follow the 12-byte ACK header
+with a 4-bit \texttt{cc\_type} and a 4-bit \texttt{cc\_flags} field that is
+entirely reserved (\uespec{3.5.10.8}, \uespec{3.5.10.9}); \panscc{} uses
+its two low bits. The flags of a NACK are \texttt{[rsvd, m, retx, nt,
+rsvd]}, with three reserved low bits (\uespec{3.5.10.12}), and NACK\_CCX
+begins with the NACK header (\uespec{3.5.10.13}); \panscc{} uses bits 2
+and 1. The plain ACK has no \texttt{cc\_flags}; its two reserved flag bits
+(\uespec{3.5.10.7}) are not adjacent, and the UET reference provider
+already uses the upper one as an \texttt{EPSN} flag for 0-RTT closing. A
+multi-port PDC therefore acknowledges data with ACK\_CC, which NSCC uses
+anyway, or ACK\_CCX, never with a plain ACK. The one plain ACK it still
+sends is the ACK to a Close Command control packet, which may carry the
+new Start\_PSN for 0-RTT establishment (\uespec{3.5.8.2.1.2},
+\uespec{3.5.16.4}); it acknowledges a control packet, not data, so it
+needs no port, and a sender treats any plain ACK as reporting none. In all
+formats the field holds the port index plus one: \texttt{00} means that the
 receiver does not report a port, as every UE~1.1 receiver does today, and
 \texttt{01}--\texttt{11} name up to three ports, two for a dual-homed host.
-The acknowledgement keeps its size and format; NSCC still uses ACK\_CC, and
-no new \texttt{ccx\_type} or \texttt{nccx\_type} is needed.
+The acknowledgements keep their size and format, and no new
+\texttt{ccx\_type} or \texttt{nccx\_type} is needed.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Where acknowledgements carry the receive port.}
+\label{tab:enc}
+\begin{tabular}{@{}p{1.9cm}p{2.9cm}p{2.9cm}@{}}
+\toprule
+Format & UE~1.1 field & Receive port \\
+\midrule
+ACK\_CC (8) & \texttt{cc\_flags} = [rsvd(4)] & \texttt{cc\_flags}[1:0] \\
+ACK\_CCX (9) & \texttt{cc\_flags} = [rsvd(4)] & \texttt{cc\_flags}[1:0] \\
+NACK (10) & \texttt{flags} = [rsvd, m, retx, nt, rsvd(3)] & \texttt{flags}[2:1] \\
+NACK\_CCX (12) & NACK header & as NACK \\
+ACK (7) & [rsvd, m, retx, p, req, rsvd]: bits 6, 0 & none; only for Close CP ACKs \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \emph{Per-port acknowledgements.} A port in the header is exact only for
 the packets the acknowledgement covers if they all arrived on that port.
@@ -214,7 +241,7 @@ twice once coupling is applied. The aggregate window $W=\sum_i w_i$ bounds
 packets sent on unknown EVs.
 
 \emph{Accounting.} NSCC drives its ACK clock from the receiver's cumulative
-\texttt{rcvd\_bytes}, which is per PDC. Because every acknowledgement covers
+\texttt{rcvd\_bytes}, which is per PDC. Because every acknowledgement of data covers
 packets of one port only (\S\ref{sec:design-ack}), the bytes it newly
 acknowledges, and its mark and RTT, all belong to the port it reports, and
 the sender hands them to that port's sub-window. A packet is charged to the

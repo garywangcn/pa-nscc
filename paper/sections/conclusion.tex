@@ -6,8 +6,8 @@ failures. UET supports them as a single-plane, one-address multi-port
 configuration, but specifies little beyond a transmit-side rule. We showed that the missing piece is the receive port: it is
 chosen by Spine hashing, invisible to the sender, and behind slow failure
 recovery and a single NSCC window that cannot see which port is congested.
-\panscc{} reports the receive port in two reserved bits of every
-acknowledgement, coalesces acknowledgements per port, writes an EV-to-port
+\panscc{} reports the receive port in two reserved bits of its
+acknowledgements, coalesces acknowledgements per port, writes an EV-to-port
 map per destination from these reports alone, and runs a coupled NSCC
 sub-window per receive port, at about the acknowledgement rate of NSCC. In
 simulation, its clearest benefit is removing the cost of receive-port skew

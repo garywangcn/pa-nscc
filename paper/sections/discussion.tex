@@ -64,16 +64,19 @@ receive port into two header bits and keeps, per PDC, one coalescing group
 per receive port and one bit per outstanding PSN that marks whether an
 acknowledgement has already reported it.
 
-\emph{Proposed specification changes.} Our analysis suggests four changes
-to UE~1.1: (1)~assign two reserved bits of \texttt{pds.flags} in the ACK and
-NACK headers, and thereby in all their CC variants, to the receive port
-(port index plus one, \texttt{00} for not reported); (2)~require a
+\emph{Proposed specification changes.} Our analysis suggests five changes
+to UE~1.1: (1)~assign the low two bits of \texttt{cc\_flags} in ACK\_CC and
+ACK\_CCX and bits 2--1 of the NACK flags, and thereby of NACK\_CCX, to the
+receive port (port index plus one, \texttt{00} for not reported,
+Table~\ref{tab:enc}); (2)~require multi-port PDCs to acknowledge data with
+ACK\_CC or ACK\_CCX, leaving plain ACKs to control packets such as the
+Close Command, which report no port; (3)~require a
 receiver that reports ports to coalesce acknowledgements per receive port
 and to advance the CACK it reports only over packets of that port or
 packets already reported, so that one acknowledgement never newly covers
 packets of two ports;
-(3)~allow last-hop congestion signals to drive load balancing when the
-receiver has more than one port; (4)~describe how a CCC should react when
+(4)~allow last-hop congestion signals to drive load balancing when the
+receiver has more than one port; (5)~describe how a CCC should react when
 all EVs of one receive port stop being acknowledged.
 
 \emph{Limitations.} Our results come from simulation of a two-tier fabric.
