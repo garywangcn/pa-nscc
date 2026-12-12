@@ -2,6 +2,7 @@
 #include "test.h"
 #include "config.h"
 #include "topo.h"
+#include "link.h"
 
 static struct sim_cfg small_cfg(void)
 {
@@ -174,5 +175,26 @@ TEST(test_gray_drop_fraction)
 	}
 	sim_run(s, 0);
 	CHECK(delivered > 0.65 * 4000 && delivered < 0.75 * 4000);
+	topo_free(t); sim_free(s);
+}
+
+TEST(test_port1_delay_on_access_links)
+{
+	struct sim_cfg c = small_cfg();
+	c.port1_delay = 2 * PS_PER_US;
+	struct sim *s = sim_new();
+	struct topo *t = topo_build(&c, s);
+	struct sim_cfg c0 = small_cfg();
+	struct sim *s0 = sim_new();
+	struct topo *t0 = topo_build(&c0, s0);
+	/* config_base_rtt is the longest path: four port-1 access-link crossings */
+	CHECK(topo_base_rtt(t) == topo_base_rtt(t0) + 4 * c.port1_delay);
+	topo_free(t0); sim_free(s0);
+	for (int h = 0; h < 4; h++) {
+		CHECK(topo_tor_down_link(t, h, 1)->prop == c.hop_delay + c.port1_delay);
+		CHECK(topo_host_link(t, h, 1)->prop == c.hop_delay + c.port1_delay);
+		CHECK(topo_tor_down_link(t, h, 0)->prop == c.hop_delay);
+		CHECK(topo_host_link(t, h, 0)->prop == c.hop_delay);
+	}
 	topo_free(t); sim_free(s);
 }

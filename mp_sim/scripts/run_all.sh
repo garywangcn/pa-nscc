@@ -45,6 +45,15 @@ done
 job polar "nscc-reps nscc-reps-to pa-nscc oracle" independent
 job polar "nscc-reps nscc-reps-to pa-nscc oracle" polarized --set topo.hash_mode=polarized
 for c in lia uniform none; do job fair "pa-nscc" $c --set pa.coupling=$c; done
+job fair "nscc-reps" d0
+# different RTTs to the two receive ports: extra one-way delay d on port 1
+for d in 1 2 4; do
+	for c in lia uniform none; do
+		job fair "pa-nscc" $c-d$d --set pa.coupling=$c --set topo.port1_delay_us=$d
+	done
+	# reference: NSCC-REPS only, same RTT difference
+	job fair "nscc-reps" d$d --set topo.port1_delay_us=$d
+done
 for e in 64 128 256 512; do job sens "pa-nscc" ev$e --set transport.ev_space=$e; done
 for f in 0.3 0.5 0.7; do job sens "pa-nscc" pmf$f --set pa.port_mark_frac=$f; done
 # PA-NSCC block size (packets per receive-port block)

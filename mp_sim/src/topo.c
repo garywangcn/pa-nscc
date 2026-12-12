@@ -284,7 +284,10 @@ struct topo *topo_build(const struct sim_cfg *c, struct sim *s)
 		double sz = i ? PKT_ACK_SIZE : mtu;
 		ser += sz * 8000.0 / c->port_gbps * 2 + sz * 8000.0 / up * 2;
 	}
-	t->base_rtt = c->base_rtt ? c->base_rtt : (simtime_t)(ser + 0.5) + 8 * c->hop_delay;
+	/* config_base_rtt is the RTT of the longest path (UE 1.1 §3.6.13.3): with
+	 * port1_delay, data and ACK each cross two port-1 access links */
+	t->base_rtt = c->base_rtt ? c->base_rtt
+				  : (simtime_t)(ser + 0.5) + 8 * c->hop_delay + 4 * c->port1_delay;
 	t->plane_bdp = c->port_gbps * 1e9 / 8.0 * PS_TO_S(t->base_rtt);
 
 	t->host_up = calloc((size_t)t->H * 2, sizeof(struct link));
@@ -304,6 +307,8 @@ struct topo *topo_build(const struct sim_cfg *c, struct sim *s)
 		for (int k = 0; k < 2; k++) {
 			struct link *l = &t->host_up[h * 2 + k];
 			init_link(t, l, c->port_gbps, false, NODE_TOR, 2 * topo_pair_of(t, h) + k, 0);
+			if (k == 1)
+				l->prop += c->port1_delay;
 			l->host = h;
 			l->hport = k;
 		}
@@ -311,6 +316,8 @@ struct topo *topo_build(const struct sim_cfg *c, struct sim *s)
 		for (int i = 0; i < t->hpp; i++) {
 			int h = (tor / 2) * t->hpp + i;
 			init_link(t, &t->tor_down[tor * t->hpp + i], c->port_gbps, true, NODE_HOST, h, tor % 2);
+			if (tor % 2 == 1)
+				t->tor_down[tor * t->hpp + i].prop += c->port1_delay;
 		}
 		for (int sp = 0; sp < t->S; sp++) {
 			init_link(t, &t->tor_up[tor * t->S + sp], up, true, NODE_SPINE, sp, 0);

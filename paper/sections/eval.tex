@@ -221,3 +221,44 @@ the core and at a shared receive port remains open.
 
 \datafig{fair}{Goodput of \panscc{} and NSCC-REPS PDCs sharing 4:1
 oversubscribed uplinks, for three coupling rules.}{fig:eval-fair}
+
+\emph{Different RTTs.} The two receive ports of a host need not have the
+same RTT. We add a one-way delay $d$ to the port-1 access links of every
+host, so that paths into receive port~1 have an RTT $2d$ longer than paths
+into port~0 (base RTT 4.7\,$\mu$s), and, as UE~1.1 prescribes, set
+\texttt{config\_base\_rtt} to the RTT of the longest path
+(\uespec{3.6.13.3}). Table~\ref{tab:fairrtt} shows the result. The RTT
+difference alone makes NSCC unfair: with NSCC-REPS only, the Jain index
+falls from 0.991 to 0.81--0.92. Uniform coupling stays within that range,
+but no longer splits the bottleneck evenly: \panscc{} PDCs get 89 against
+110\,Gb/s at $d=1\,\mu$s and 124 against 74\,Gb/s at $d=4\,\mu$s. LIA,
+which weighs the sub-windows by their RTTs, is closest at $d=1\,\mu$s (97
+against 102\,Gb/s), but at $d=4\,\mu$s it also gives \panscc{} 121
+against 77\,Gb/s. Our fairness conclusions for uniform coupling therefore hold
+only when the two receive ports have similar RTTs. Total throughput is
+unaffected (792--796\,Gb/s). In a first version that used the shortest
+path's RTT as base RTT, the extra delay of port~1 looked like a silent
+port, and failure-domain inference declared ports dead without any
+failure; setting the base RTT as the specification prescribes removes this.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Different RTTs to the two receive ports: goodput per PDC of
+\panscc{}/NSCC-REPS (Gb/s) and Jain index, in the setup of
+Figure~\ref{fig:eval-fair}. Receive port~1 has a $2d$ longer RTT.}
+\label{tab:fairrtt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & $d=0$ & $d=1\,\mu$s & $d=2\,\mu$s & $d=4\,\mu$s \\
+\midrule
+NSCC-REPS only (Jain) & 0.991 & 0.907 & 0.915 & 0.808 \\
+LIA & 80/118 & 97/102 & 107/92 & 121/77 \\
+ & 0.957 & 0.948 & 0.932 & 0.916 \\
+Uniform (default) & 99/99 & 89/110 & 108/91 & 124/74 \\
+ & 0.992 & 0.871 & 0.876 & 0.919 \\
+Uncoupled & 125/73 & 116/83 & 129/70 & 140/58 \\
+ & 0.929 & 0.914 & 0.864 & 0.838 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -19,6 +19,7 @@ static const struct key keys[] = {
 	{ "topo.uplink_gbps", K_DBL, F(uplink_gbps) },
 	{ "topo.uplinks_per_spine", K_INT, F(uplinks_per_spine) },
 	{ "topo.hop_delay_us", K_US, F(hop_delay) },
+	{ "topo.port1_delay_us", K_US, F(port1_delay) },
 	{ "topo.hash_mode", K_HASH, F(hash_mode) },
 	{ "topo.seed_tor", K_U32, F(seed_tor) },
 	{ "topo.seed_spine", K_U32, F(seed_spine) },

@@ -35,6 +35,7 @@ struct sim_cfg {
 	double port_gbps, uplink_gbps;
 	int uplinks_per_spine;
 	simtime_t hop_delay;
+	simtime_t port1_delay;		/* extra one-way delay on every host's port-1 access links */
 	enum hash_mode hash_mode;
 	uint32_t seed_tor, seed_spine;
 	double rx_skew;			/* share of EVs whose Spine picks the port-0 ToR (0.5 = independent) */

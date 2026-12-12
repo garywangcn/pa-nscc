@@ -89,4 +89,8 @@ requires trimming; without it, congestion drops look like failures and the
 inference is disabled (\S\ref{sec:design-fail}). The burst-completion
 penalty of \panscc{} (\S\ref{sec:eval-shared}) comes from its per-port
 windows, and no coupling rule we tried is best for fairness in the core, at
-a shared receive port and for burst tails at once.
+a shared receive port and for burst tails at once. Our fairness results for uniform
+coupling hold only when the two receive ports have similar RTTs: when one
+port's RTT is 40\% longer, \panscc{} gets less than its share of a shared
+bottleneck, and when it is 85\% or more longer, it gets more
+(\S\ref{sec:eval-fair}).

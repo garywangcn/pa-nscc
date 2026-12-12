@@ -403,9 +403,29 @@ def fig_fair():
     save(fig, "fair")
 
 
+def fair_rtt():
+    """Different RTTs to the two receive ports (port-1 access delay d): numbers only."""
+    def jain(g):
+        return sum(g) ** 2 / (len(g) * sum(x * x for x in g))
+    for d in ["d0", "d1", "d2", "d4"]:
+        js = [jain([float(r["goodput_gbps"]) for r in summary(x)]) for x in runs("fair", "nscc-reps", d)]
+        note(f"fairrtt.reps_only.{d}.jain", f"{mean_ci(js)[0]:.3f}")
+        for c in ["lia", "uniform", "none"]:
+            tag = c if d == "d0" else f"{c}-{d}"
+            pa, re, jn = [], [], []
+            for x in runs("fair", "pa-nscc", tag):
+                rows = summary(x)
+                pa.append(sum(float(r["goodput_gbps"]) for r in rows if r["scheme"] == "pa-nscc") / 4)
+                re.append(sum(float(r["goodput_gbps"]) for r in rows if r["scheme"] == "nscc-reps") / 4)
+                jn.append(jain([float(r["goodput_gbps"]) for r in rows]))
+            note(f"fairrtt.{c}.{d}.pa", f"{mean_ci(pa)[0]:.0f}")
+            note(f"fairrtt.{c}.{d}.reps", f"{mean_ci(re)[0]:.0f}")
+            note(f"fairrtt.{c}.{d}.jain", f"{mean_ci(jn)[0]:.3f}")
+
+
 if __name__ == "__main__":
     for f in [fig_imbalanceN, fig_motiv, fig_sens, fig_steady, fig_incast, fig_fail,
-              fig_skew, fig_arsens, fig_polar, fig_fair]:
+              fig_skew, fig_arsens, fig_polar, fig_fair, fair_rtt]:
         f()
         print("done", f.__name__)
     import glob
