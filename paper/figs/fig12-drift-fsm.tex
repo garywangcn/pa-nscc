@@ -18,9 +18,9 @@
   \draw[arr] (D) to[bend left=15] node[below, lab] {ACK/NACK reports\\ receive port $r$} (A);
   \draw[arr] (D) -- node[right, lab] {an EV of $r$ is\\ reported on the\\ other port} (R);
   \draw[arr] (R) -| node[above, lab, pos=0.25] {ACK reports $r$\\ (route restored)} (A);
-  \draw[arr] (A) to[loop left, looseness=5] node[left, lab] {an EV reported\\ on another port:\\ overwrite entry} (A);
-  \node[lab, anchor=west] at (4.45,0) {EVs kept,\\ probe with AR\\ every 2 RTT};
-  \node[lab, anchor=west] at (4.45,-2.1) {no probes; $r$'s EVs\\ explored again};
+  \draw[arr] (A) to[loop left, looseness=5] node[left, lab] {EV reported\\ on other port:\\ overwrite} (A);
+  \node[lab, anchor=west] at (4.45,0) {EVs kept,\\ AR probe\\ every 2 RTT};
+  \node[lab, anchor=west] at (4.45,-2.1) {no probes;\\ $r$'s EVs\\ explored again};
 \end{tikzpicture}
 \caption{Per-receive-port state in \panscc. These states concern the port,
 not the map: only acknowledgements write map entries, and no transition

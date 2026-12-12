@@ -26,9 +26,10 @@
   \end{figure}}
 
 % Spec references: always "UE 1.1 §x.y"; check.sh verifies x.y against the spec.
-\newcommand{\uespec}[1]{UE~1.1~\S#1}
+\newcommand{\uespec}[1]{UE~1.1 \S\nobreak#1}
 \newcommand{\panscc}{PA-NSCC}
 
 \lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,
   frame=single,framerule=0.3pt,xleftmargin=2pt,xrightmargin=2pt,
   morekeywords={if,else,for,return,and,or,not,while}}
+\setlength{\emergencystretch}{1.5em}
