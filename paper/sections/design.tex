@@ -7,8 +7,12 @@ piece of information behind all four challenges: once the sender knows which
 receive port each EV reaches, it can account for each port separately,
 balance across them before congestion builds, and recognize a port failure
 as one event. Figure~\ref{fig:arch} shows the components. The reliability
-layer of the PDC (PSNs, SACK, retransmission) is unchanged; all changes are
-in the CCC and in two reserved bits of the acknowledgement formats.
+layer of the PDC (PSNs, SACK, retransmission) keeps its UE~1.1 semantics.
+The changes are in three places: two reserved bits of the acknowledgement
+formats carry the receive port, the receiver coalesces acknowledgements per
+receive port (\S\ref{sec:design-ack}), and the CCC of a multi-port PDC
+replaces NSCC's single window with the mechanisms of
+\S\ref{sec:design-map}--\S\ref{sec:design-fail}.
 
 \input{figs/fig10-pansc-arch}
 

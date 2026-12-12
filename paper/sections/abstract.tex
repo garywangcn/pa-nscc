@@ -6,11 +6,12 @@ specifies for them only that each entropy value leaves through one port.
 The receive port is chosen by ECMP hashing in the Spine layer, out of the
 sender's sight. This causes uneven load on the receiver's two ports, slow
 recovery from port failures, and a single congestion window that cannot see
-which receive port is congested. We propose \panscc, a port-aware extension
-of UET's network-signal-based congestion control (NSCC). Acknowledgements
-report the receive port in two reserved header bits and are coalesced per
-port; the sender keeps an entropy-to-receive-port map, runs one coupled
-window per receive port, and infers the failure domain from where timeouts
+which receive port is congested. We propose \panscc, a port-aware multipath
+congestion control that extends UET's network-signal-based congestion
+control (NSCC) from one window per connection to one coupled window per
+receive port. Acknowledgements report the receive port in two reserved
+header bits and are coalesced per port; the sender keeps an
+entropy-to-receive-port map, alternates packets between receive ports, and infers the failure domain from where timeouts
 concentrate. In packet-level simulation against NSCC with the
 specification's timeout-based entropy retirement, the largest gain is under
 receive-port skew: when 90\% of the entropy values hash to one receive
