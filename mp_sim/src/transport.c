@@ -465,7 +465,11 @@ static void ack_psn(struct pdc *p, uint32_t psn, struct resolved *out, int *n)
 
 static void rx_ack(struct transport *tr, struct pdc *p, struct pkt *a, simtime_t now)
 {
-	static struct resolved buf[4096];
+	/* grown to what one ACK can newly cover: no cap, so no received packet
+	 * is left TX_INFLIGHT for loss detection to mark lost */
+	static struct resolved *buf;
+	static size_t cap;
+	size_t need;
 	int n = 0, n0;
 	struct txrec *tr_rec;
 	struct ack_info ai;
@@ -473,24 +477,31 @@ static void rx_ack(struct transport *tr, struct pdc *p, struct pkt *a, simtime_t
 
 	if (p->done)
 		return;
+	need = 64 + 1 + (a->cack_psn > p->s_cack ? a->cack_psn - p->s_cack : 0);
+	if (need > cap) {
+		cap = need > 2 * cap ? need : 2 * cap;
+		buf = realloc(buf, cap * sizeof(*buf));
+	}
 	/* In a per-port ACK every newly acknowledged packet, whether covered by
 	 * CACK, ack_psn or the SACK bitmap, arrived on the reported port, unless
 	 * an earlier ACK of the other port was lost (see by_cack). */
 	for (int i = 0; i < 64; i++)
 		if ((a->sack_bits >> i) & 1) {
 			uint32_t psn = a->sack_base + (uint32_t)i;
-			if (psn >= p->npkts || n >= 4000)
+			if (psn >= p->npkts)
 				continue;
 			ack_psn(p, psn, buf, &n);
 		}
 	n0 = n;
-	for (uint32_t psn = p->s_cack; psn < a->cack_psn && n < 4000; psn++)
+	for (uint32_t psn = p->s_cack; psn < a->cack_psn && psn < p->npkts; psn++)
 		ack_psn(p, psn, buf, &n);
 	/* only CACK covers these: if an earlier ACK of the other port that
-	 * reported them was lost, they are not this port's packets */
+	 * reported them was lost, they are not this port's packets. The ACK's
+	 * own trigger packet arrived on the reported port even when CACK
+	 * already passes it. */
 	for (int i = n0; i < n; i++)
-		buf[i].by_cack = true;
-	if (a->psn < p->npkts && n < 4000)
+		buf[i].by_cack = buf[i].psn != a->psn;
+	if (a->psn < p->npkts)
 		ack_psn(p, a->psn, buf, &n);
 	if (a->port_ack)
 		for (int i = 0; i < n; i++)
@@ -545,7 +556,10 @@ static void deliver(void *ctx, int host, int port, struct pkt *k, simtime_t now)
 		host_kick(tr, p->src, now);
 		break;
 	case PKT_NACK:
-		if (!p->done && p->rec[k->nack_psn].tx_time <= now)
+		/* a NACK for the original (retx flag clear) that arrives after the
+		 * packet was retransmitted is stale: the retransmission is still
+		 * in flight. The flag cannot tell retransmissions apart. */
+		if (!p->done && !(p->rec[k->nack_psn].rtx_count > 0 && !k->ack_retx))
 			mark_lost(p, k->nack_psn, true, false, k->ack_rx_port, k->ack_m, now);
 		host_kick(tr, p->src, now);
 		break;
@@ -648,6 +662,12 @@ struct pdc *pdc_open_ex(struct transport *tr, int src, int dst, uint64_t bytes, 
 		tr->c.seed * 1000003ull + p->id, *ds, force_port };
 	p->ccc = ccc_new(s, &env);
 	p->scheme = s;
+	/* a PDC opened after the host detected a port down starts from that
+	 * state, so it never rebinds the shared tau back onto the down port */
+	if (ccc_port_aware(s))
+		for (int k = 0; k < 2; k++)
+			if (!h->up_det[k])
+				p->ccc->ops->on_port_state(p->ccc, (uint8_t)k, false, sim_now(tr->s));
 	if (tr->npdcs == tr->cap) {
 		tr->cap = tr->cap ? tr->cap * 2 : 64;
 		tr->pdcs = realloc(tr->pdcs, tr->cap * sizeof(*tr->pdcs));
@@ -685,6 +705,31 @@ void transport_test_rx(struct transport *tr, struct pdc *p, uint32_t psn, int po
 	d.psn = psn; d.rx_port = (int8_t)port;
 	d.size = pkt_payload(p, psn) + (uint32_t)tr->c.hdr_bytes;
 	rx_data(tr, p, &d, now);
+}
+/* deliver a NACK for a trimmed packet to the sender of p */
+void transport_test_nack(struct transport *tr, struct pdc *p, uint32_t psn, bool retx, int port, simtime_t now)
+{
+	struct pkt *k = calloc(1, sizeof(*k));
+
+	k->type = PKT_NACK;
+	k->src = (uint16_t)p->dst; k->dst = (uint16_t)p->src; k->pdc = p->id;
+	k->nack_psn = psn; k->ack_retx = retx; k->trimmed = true;
+	k->ack_rx_port = (int8_t)port;
+	k->size = PKT_ACK_SIZE;
+	deliver(tr, p->src, 0, k, now);
+}
+/* deliver a per-port ACK to the sender of p */
+void transport_test_ack(struct transport *tr, struct pdc *p, uint32_t cack, uint32_t psn, int port, simtime_t now)
+{
+	struct pkt a = { 0 };
+
+	a.type = PKT_ACK;
+	a.src = (uint16_t)p->dst; a.dst = (uint16_t)p->src; a.pdc = p->id;
+	a.psn = psn; a.cack_psn = cack; a.sack_base = cack;
+	a.port_ack = true; a.ack_rx_port = (int8_t)port;
+	a.ack_ev = p->rec[psn].ev;
+	a.size = PKT_ACK_SIZE;
+	rx_ack(tr, p, &a, now);
 }
 bool pdc_done(const struct pdc *p) { return p->done; }
 simtime_t pdc_start(const struct pdc *p) { return p->start; }

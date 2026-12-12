@@ -13,11 +13,11 @@ its limits are.
 \toprule
 Problem & Solved? & Evidence or reason \\
 \midrule
-Receive-port skew & yes & 399 vs.\ 226\,Gb/s for one PDC at 90/10; 386 vs.\ 247 on the full fabric (\S\ref{sec:eval-skew}) \\
+Receive-port skew & yes & 399 vs.\ 226\,Gb/s for one PDC at 90/10; 387 vs.\ 247 on the full fabric (\S\ref{sec:eval-skew}) \\
 Receive-port failure & partly & removes the dip after the failure (never below 195 vs.\ 20\,Gb/s); afterwards like NSCC-REPS+TO until routing converges; inference needs trimming (\S\ref{sec:eval-fail}) \\
 Transmit-port failure & conditional & a failure the NIC reports is handled by rebinding $\tau$; an unreported one is inferred only with trimming; not evaluated (\S\ref{sec:design-fail}) \\
 Shared receive port & partly & competitor keeps 82 of its fair 100\,Gb/s, but burst p99 rises by up to 8\% (\S\ref{sec:eval-shared}) \\
-Fairness, unequal port RTTs & no & \panscc{} takes more than its share under every coupling (uniform: 105--117 vs.\ 80--93\,Gb/s) (\S\ref{sec:eval-fair}) \\
+Fairness, unequal port RTTs & no & \panscc{} takes more than its share under every coupling (uniform: 106--117 vs.\ 80--92\,Gb/s) (\S\ref{sec:eval-fair}) \\
 Gray failure & limited & per-EV quarantine, at most 25\% of EVs; not evaluated (\S\ref{sec:design-fail}) \\
 Full hash polarization & no & links lost to every scheme alike; 247 vs.\ 248\,Gb/s (\S\ref{sec:eval-steady}) \\
 Multi-plane fabric & not applicable & the transmit port determines the receive port \\
@@ -48,7 +48,7 @@ tier recovers it. Partially correlated hashing is different: it skews the
 EV-to-receive-port map, and with 90\% of the EVs on port~0 only about 26 of
 256 EVs reach port~1, so traffic to that port has little path diversity.
 Per-port scheduling already removes the throughput loss of a single PDC, but
-on the full fabric \panscc{} still drops from 393 to 386\,Gb/s at 90/10
+on the full fabric \panscc{} still drops from 394 to 387\,Gb/s at 90/10
 (\S\ref{sec:eval-skew}). Since the EV field has 16 bits and a PDC uses only
 a subset of them, a source that sees one receive port's share of the map
 fall below a threshold could resample its EV set, for example by changing

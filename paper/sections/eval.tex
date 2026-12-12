@@ -98,7 +98,7 @@ to 308--344\,Gb/s at 65\%, 265--283\,Gb/s at 75\% (HPN's 3:1) and
 idles. \panscc{} chooses EVs per receive port and stays at
 399\,Gb/s across the range, as does ORACLE. With permutation traffic on
 the full fabric, NSCC-REPS falls from 387 to 247\,Gb/s at 90\%, while
-\panscc{} falls only from 393 to 386\,Gb/s; the remaining loss comes from congestion in the fabric that the
+\panscc{} falls only from 394 to 387\,Gb/s; the remaining loss comes from congestion in the fabric that the
 skew concentrates on fewer Spine$\rightarrow$ToR links. Timeout handling
 plays no role here, and this is where knowing the receive port matters
 most.
@@ -150,9 +150,9 @@ competitor's goodput.}{fig:eval-incast}
 With long-lived permutation traffic on the full 128-host fabric, all
 spraying schemes reach 374--394\,Gb/s per PDC and ROCELAG, which uses one
 port, 180\,Gb/s (Figure~\ref{fig:eval-steady}). NSCC-REPS and NSCC-REPS+TO
-reach 387\,Gb/s and \panscc{} 393\,Gb/s, 1.5\% more; with blocks of
-$B=8$ it would reach 375\,Gb/s (\S\ref{sec:eval-ar}). \panscc{} keeps each
-host's two receive ports within 2.6\% of each other at the 99th percentile, against 11.6\% for
+reach 387\,Gb/s and \panscc{} 394\,Gb/s, 1.8\% more; with blocks of
+$B=8$ it would reach 374\,Gb/s (\S\ref{sec:eval-ar}). \panscc{} keeps each
+host's two receive ports within 1.0\% of each other at the 99th percentile, against 11.6\% for
 NSCC-REPS.
 
 \datafig{steady}{Long-lived permutation traffic: goodput per PDC and the
@@ -178,15 +178,15 @@ stages.}{fig:eval-polar}
 
 Because the receive port travels in two reserved bits and the receiver
 coalesces per port, \panscc{} needs no larger acknowledgements and no
-extra ones. On permutation traffic it sends 0.304 ACKs per data packet with
+extra ones. On permutation traffic it sends 0.301 ACKs per data packet with
 strict alternation ($B=1$), against 0.306 for NSCC-REPS. Both use 32-byte
 ACK\_CC headers (12+20 bytes, \uespec{3.5.10.8}), about 0.23\%, as for NSCC-REPS, of the data
 rate in the reverse direction for 4200-byte packets, counting PDS headers
 only. The block size does not change this either: from strict alternation
-($B=1$) to $B=32$ the rate stays between 0.302 and 0.318
+($B=1$) to $B=32$ the rate stays between 0.301 and 0.318
 (Figure~\ref{fig:eval-arsens}), because the receiver keeps one open group
 per port and both groups fill at the same rate. Blocks do cost goodput,
-however: 393\,Gb/s with $B=1$, 379 with $B=4$, 375 with $B=8$ and 372--374
+however: 394\,Gb/s with $B=1$, 379 with $B=4$, 374 with $B=8$ and 371--372
 with $B=16$--32. A block sends up to $B$ packets toward one receive port at
 the rate of both transmit ports, and with many PDCs these bursts add up at
 the receive ports. Strict alternation is therefore our default; $B=8$ is an
@@ -210,8 +210,8 @@ Eight PDCs, half \panscc{} and half NSCC-REPS, share ToR uplinks that are
 4:1 oversubscribed (Figure~\ref{fig:eval-fair}). Uncoupled sub-windows make
 a \panscc{} PDC take 125\,Gb/s against 73\,Gb/s for NSCC-REPS, as two
 independent windows would. Linked increases overcorrect: 80 against
-118\,Gb/s. Uniform coupling, $k_i=1/K$, gives 99 against 99\,Gb/s and a
-Jain index of 0.992, and is our default. No rule is best everywhere: LIA
+118\,Gb/s. Uniform coupling, $k_i=1/K$, gives 100 against 98\,Gb/s and a
+Jain index of 0.991, and is our default. No rule is best everywhere: LIA
 protects a competitor on a shared receive port best (93\,Gb/s against 82
 with uniform coupling, \S\ref{sec:eval-shared}) but is unfair in the core
 and has the highest burst tail, while uncoupled windows have the lowest
@@ -236,8 +236,8 @@ RTT of the longest path (\uespec{3.6.13.3}); the switches' ECN and trimming
 thresholds stay those of the fabric. Table~\ref{tab:fairrtt} shows the
 result. The RTT spread alone costs NSCC some fairness: with NSCC-REPS only,
 the Jain index falls from 0.991 to 0.95--0.98. With different RTTs,
-\panscc{} takes more than its share under every coupling rule: 105--117
-against 80--93\,Gb/s with uniform coupling, 105--107 against 90--94 with
+\panscc{} takes more than its share under every coupling rule: 106--117
+against 80--92\,Gb/s with uniform coupling, 104--108 against 89--94 with
 LIA, which weighs the sub-windows by their RTTs, and 136--147 against
 50--63 uncoupled. Our fairness conclusions for uniform coupling therefore
 hold only when the two receive ports have similar RTTs. Total throughput is
@@ -259,12 +259,12 @@ delay $d$.}
  & $d=0$ & $d=1\,\mu$s & $d=2\,\mu$s & $d=4\,\mu$s \\
 \midrule
 NSCC-REPS only (Jain) & 0.991 & 0.947 & 0.946 & 0.977 \\
-LIA & 80/118 & 105/94 & 107/91 & 107/90 \\
- & 0.957 & 0.945 & 0.948 & 0.957 \\
-Uniform (default) & 99/99 & 108/90 & 105/93 & 117/80 \\
- & 0.992 & 0.925 & 0.951 & 0.934 \\
-Uncoupled & 125/73 & 136/63 & 137/61 & 147/50 \\
- & 0.929 & 0.837 & 0.835 & 0.789 \\
+LIA & 80/118 & 104/94 & 106/92 & 108/89 \\
+ & 0.957 & 0.942 & 0.951 & 0.960 \\
+Uniform (default) & 100/98 & 109/90 & 106/92 & 117/80 \\
+ & 0.991 & 0.929 & 0.937 & 0.934 \\
+Uncoupled & 125/73 & 136/63 & 139/59 & 147/50 \\
+ & 0.929 & 0.830 & 0.829 & 0.789 \\
 \bottomrule
 \end{tabular}
 \end{table}

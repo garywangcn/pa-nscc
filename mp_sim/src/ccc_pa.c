@@ -70,7 +70,8 @@ struct markwin { simtime_t start; uint32_t marked, total; double prev; };
  * with no ACK at all. */
 struct grp {
 	simtime_t last_ack;
-	simtime_t first_unacked;	/* 0: nothing outstanding since last ACK */
+	simtime_t first_unacked;	/* first send since the last ACK/NACK (valid if pending) */
+	bool pending;			/* a packet was sent since the last ACK/NACK */
 	simtime_t next_probe;
 	bool dead;
 };
@@ -222,7 +223,9 @@ static bool g_silent(const struct pa *p, int g, simtime_t now)
 {
 	const struct grp *x = &p->g[g];
 
-	return x->first_unacked && now > x->first_unacked + win(p) && x->last_ack < x->first_unacked;
+	/* every ACK/NACK of the group clears pending, so no further check of
+	 * last_ack is needed (an ACK and the send it clocks can share a time) */
+	return x->pending && now > x->first_unacked + win(p);
 }
 
 static bool g_alive(const struct pa *p, int g, simtime_t now)
@@ -310,7 +313,7 @@ static void grp_ack(struct pa *p, int g, bool revive, simtime_t now)
 	if (g < 0)
 		return;
 	p->g[g].last_ack = now;
-	p->g[g].first_unacked = 0;
+	p->g[g].pending = false;
 	if (revive && p->g[g].dead)
 		p->g[g].dead = p->st.grp_dead[g] = false;
 }
@@ -583,8 +586,10 @@ static void pa_send(struct ccc *c, uint32_t psn, uint16_t ev, uint8_t port, uint
 		p->unk_inflight += bytes;
 	else
 		nscc_on_send(&p->sub[x.sub], bytes);
-	if (x.grp >= 0 && !p->g[x.grp].first_unacked)
+	if (x.grp >= 0 && !p->g[x.grp].pending) {
+		p->g[x.grp].pending = true;
 		p->g[x.grp].first_unacked = now;
+	}
 }
 
 static struct psninfo info(const struct pa *p, uint32_t psn)

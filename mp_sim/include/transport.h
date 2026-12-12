@@ -52,5 +52,7 @@ struct pkt;
 typedef void (*ctrl_tap_fn)(const struct pkt *k);
 void transport_test_rx(struct transport *tr, struct pdc *p, uint32_t psn, int port, simtime_t now);
 void transport_test_tap(struct transport *tr, ctrl_tap_fn fn);
+void transport_test_nack(struct transport *tr, struct pdc *p, uint32_t psn, bool retx, int port, simtime_t now);
+void transport_test_ack(struct transport *tr, struct pdc *p, uint32_t cack, uint32_t psn, int port, simtime_t now);
 
 #endif

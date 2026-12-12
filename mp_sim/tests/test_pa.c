@@ -1,3 +1,4 @@
+#include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include "test.h"
@@ -904,4 +905,114 @@ TEST(test_fdi_idle_group_not_silent)
 	pa_get_stats(u.cc, &st);
 	CHECK(st.rx_dead_events + st.tx_dead_events + st.grp_dead_events > 0);
 	freeu(&u);
+}
+
+/* An ACK and the send it clocks share a simtime: the group's silence timer
+ * must still start, so a later black hole of receive port 1 is detected. */
+TEST(test_fdi_ack_and_send_same_time)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	uint16_t ev[16]; int rx[16], tx[16];
+	uint32_t base = 0;
+	next_psn = 0;
+	simtime_t t = 0;
+	for (int k = 0; k < 16; k++, t += RTT) {
+		uint16_t pev[16]; int prx[16], ptx[16];
+		uint32_t pbase = base;
+		if (k > 0) {
+			memcpy(pev, ev, sizeof(ev)); memcpy(prx, rx, sizeof(rx)); memcpy(ptx, tx, sizeof(tx));
+			/* ACK the previous round at t; port 1 black-holes from round 4 */
+			for (int i = 0; i < 16; i++)
+				if (prx[i] == 0 || k < 4)
+					ack_psn1(&u, pbase + (uint32_t)i, pev[i], ptx[i], prx[i], t);
+		}
+		base = next_psn;
+		sendn(&u, 16, t, ev, rx, tx);	/* same simtime as the ACKs */
+	}
+	pa_get_stats(u.cc, &st);
+	CHECK(st.dead[1] && !st.dead[0]);
+	freeu(&u);
+}
+
+/* The ACK's own trigger packet is never ambiguous, even when CACK already
+ * passes it: it arrived on the reported port. */
+static int bc_trig, bc_other, bc_trig_psn = -1;
+static void bc_ack(struct ccc *c, const struct ack_info *a, simtime_t now)
+{
+	for (int i = 0; i < a->n_acked; i++) {
+		if ((int)a->acked[i].psn == bc_trig_psn) bc_trig += a->acked[i].by_cack;
+		else bc_other += a->acked[i].by_cack;
+	}
+	w_real->on_ack(c, a, now);
+}
+static struct ccc *bc_factory(const struct ccc_env *env)
+{
+	struct ccc *c = ccc_pa_new(env->cfg->scheme, env);
+	w_real = c->ops; w_ops = *c->ops; w_ops.on_ack = bc_ack; c->ops = &w_ops;
+	return c;
+}
+static void swallow(const struct pkt *k) { (void)k; }
+
+TEST(test_trigger_psn_not_ambiguous)
+{
+	struct sim_cfg c = tcfg(SCH_PA_NSCC);
+	struct sim *s = sim_new(); struct topo *t = topo_build(&c, s);
+	struct transport *tr = transport_new(&c, s, t);
+	transport_test_tap(tr, swallow);	/* the receiver's own ACKs never arrive */
+	ccc_test_factory = bc_factory;
+	struct pdc *p = pdc_open(tr, 0, 2, 4u << 20, 0, NULL, NULL);
+	ccc_test_factory = NULL;
+	sim_run(s, 2 * PS_PER_US);		/* some packets in flight */
+	bc_trig = bc_other = 0; bc_trig_psn = 3;
+	transport_test_ack(tr, p, 8, 3, 0, sim_now(s));	/* CACK 8 passes trigger 3 */
+	CHECK(bc_trig == 0);			/* trigger: not ambiguous */
+	CHECK(bc_other == 7);			/* 0-2 and 4-7: covered only by CACK */
+	transport_free(tr); topo_free(t); sim_free(s);
+}
+
+/* A PDC opened after the host detected port 1 down must not rebind the
+ * shared tau back onto port 1 when it later rebuilds tau. */
+TEST(test_new_pdc_respects_down_port)
+{
+	struct sim_cfg c = tcfg(SCH_PA_NSCC);
+	struct sim *s = sim_new(); struct topo *t = topo_build(&c, s);
+	struct transport *tr = transport_new(&c, s, t);
+	transport_host_port_state(tr, 0, 1, false);
+	struct pdc *p = pdc_open(tr, 0, 2, 4u << 20, 1000 * PS_PER_MS, NULL, NULL);
+	struct ccc *cc = pdc_ccc(p);
+	cc->ops->on_port_state(cc, 0, true, 0);	/* any tau rebuild */
+	int on1 = 0;
+	for (int i = 0; i < 64; i++) {
+		struct send_params sp = { .new_data = true };
+		if (!cc->ops->get_send_params(cc, 3, 0, &sp))
+			continue;
+		cc->ops->on_send(cc, (uint32_t)i, sp.ev, sp.port, 4200, 0);
+		on1 += sp.port == 1;
+	}
+	CHECK(on1 == 0);
+	transport_free(tr); topo_free(t); sim_free(s);
+}
+
+/* A late NACK for the original transmission, arriving after the packet was
+ * retransmitted, must not mark the retransmission lost. */
+TEST(test_stale_nack_ignored)
+{
+	struct sim_cfg c = tcfg(SCH_PA_NSCC);
+	struct sim *s = sim_new(); struct topo *t = topo_build(&c, s);
+	struct transport *tr = transport_new(&c, s, t);
+	transport_test_tap(tr, swallow);
+	struct pdc *p = pdc_open(tr, 0, 2, 4u << 20, 0, NULL, NULL);
+	sim_run(s, 2 * PS_PER_US);
+	transport_test_nack(tr, p, 3, false, 0, sim_now(s));	/* original trimmed */
+	sim_run(s, 3 * PS_PER_US);				/* retransmission sent */
+	uint64_t r1 = pdc_retx(p);
+	CHECK(r1 == 1);
+	transport_test_nack(tr, p, 3, false, 0, sim_now(s));	/* late duplicate for the original */
+	sim_run(s, 4 * PS_PER_US);
+	CHECK(pdc_retx(p) == r1);				/* ignored */
+	transport_test_nack(tr, p, 3, true, 0, sim_now(s));	/* the retransmission trimmed */
+	sim_run(s, 5 * PS_PER_US);
+	CHECK(pdc_retx(p) == r1 + 1);
+	transport_free(tr); topo_free(t); sim_free(s);
 }
