@@ -17,6 +17,7 @@ Receive-port skew & yes & 399 vs.\ 226\,Gb/s for one PDC at 90/10; 386 vs.\ 247 
 Receive-port failure & partly & removes the dip after the failure (never below 195 vs.\ 20\,Gb/s); afterwards like NSCC-REPS+TO until routing converges; inference needs trimming (\S\ref{sec:eval-fail}) \\
 Transmit-port failure & conditional & a failure the NIC reports is handled by rebinding $\tau$; an unreported one is inferred only with trimming; not evaluated (\S\ref{sec:design-fail}) \\
 Shared receive port & partly & competitor keeps 82 of its fair 100\,Gb/s, but burst p99 rises by up to 8\% (\S\ref{sec:eval-shared}) \\
+Fairness, unequal port RTTs & no & \panscc{} takes more than its share under every coupling (uniform: 105--117 vs.\ 80--93\,Gb/s) (\S\ref{sec:eval-fair}) \\
 Gray failure & limited & per-EV quarantine, at most 25\% of EVs; not evaluated (\S\ref{sec:design-fail}) \\
 Full hash polarization & no & links lost to every scheme alike; 247 vs.\ 248\,Gb/s (\S\ref{sec:eval-steady}) \\
 Multi-plane fabric & not applicable & the transmit port determines the receive port \\
@@ -91,6 +92,6 @@ penalty of \panscc{} (\S\ref{sec:eval-shared}) comes from its per-port
 windows, and no coupling rule we tried is best for fairness in the core, at
 a shared receive port and for burst tails at once. Our fairness results for uniform
 coupling hold only when the two receive ports have similar RTTs: when one
-port's RTT is 40\% longer, \panscc{} gets less than its share of a shared
-bottleneck, and when it is 85\% or more longer, it gets more
+port's average RTT is 1.35 to 1.9 times the other's, \panscc{} takes more
+than its share of a shared bottleneck under every coupling rule we tried
 (\S\ref{sec:eval-fair}).

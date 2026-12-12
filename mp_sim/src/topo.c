@@ -1,4 +1,5 @@
 /* Fabric: links, forwarding, routing state. */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "topo.h"
@@ -285,10 +286,20 @@ struct topo *topo_build(const struct sim_cfg *c, struct sim *s)
 		ser += sz * 8000.0 / c->port_gbps * 2 + sz * 8000.0 / up * 2;
 	}
 	/* config_base_rtt is the RTT of the longest path (UE 1.1 §3.6.13.3): with
-	 * port1_delay, data and ACK each cross two port-1 access links */
-	t->base_rtt = c->base_rtt ? c->base_rtt
-				  : (simtime_t)(ser + 0.5) + 8 * c->hop_delay + 4 * c->port1_delay;
-	t->plane_bdp = c->port_gbps * 1e9 / 8.0 * PS_TO_S(t->base_rtt);
+	 * port1_delay, data and ACK each cross two port-1 access links. Switch
+	 * thresholds (ECN, trim, buffer) are fabric configuration and stay those
+	 * of the fabric without the extra access delay. */
+	{
+		simtime_t fabric = (simtime_t)(ser + 0.5) + 8 * c->hop_delay;
+
+		if (c->base_rtt && c->port1_delay)
+			fprintf(stderr, "warning: explicit base RTT does not include "
+					"topo.port1_delay_us; config_base_rtt should be the "
+					"longest path's RTT\n");
+		t->base_rtt = c->base_rtt ? c->base_rtt : fabric + 4 * c->port1_delay;
+		t->plane_bdp = c->port_gbps * 1e9 / 8.0 *
+			       PS_TO_S(c->base_rtt ? c->base_rtt : fabric);
+	}
 
 	t->host_up = calloc((size_t)t->H * 2, sizeof(struct link));
 	t->tor_down = calloc((size_t)t->T * t->hpp, sizeof(struct link));

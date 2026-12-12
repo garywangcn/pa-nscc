@@ -224,41 +224,47 @@ oversubscribed uplinks, for three coupling rules.}{fig:eval-fair}
 
 \emph{Different RTTs.} The two receive ports of a host need not have the
 same RTT. We add a one-way delay $d$ to the port-1 access links of every
-host, so that paths into receive port~1 have an RTT $2d$ longer than paths
-into port~0 (base RTT 4.7\,$\mu$s), and, as UE~1.1 prescribes, set
-\texttt{config\_base\_rtt} to the RTT of the longest path
-(\uespec{3.6.13.3}). Table~\ref{tab:fairrtt} shows the result. The RTT
-difference alone makes NSCC unfair: with NSCC-REPS only, the Jain index
-falls from 0.991 to 0.81--0.92. Uniform coupling stays within that range,
-but no longer splits the bottleneck evenly: \panscc{} PDCs get 89 against
-110\,Gb/s at $d=1\,\mu$s and 124 against 74\,Gb/s at $d=4\,\mu$s. LIA,
-which weighs the sub-windows by their RTTs, is closest at $d=1\,\mu$s (97
-against 102\,Gb/s), but at $d=4\,\mu$s it also gives \panscc{} 121
-against 77\,Gb/s. Our fairness conclusions for uniform coupling therefore hold
-only when the two receive ports have similar RTTs. Total throughput is
-unaffected (792--796\,Gb/s). In a first version that used the shortest
-path's RTT as base RTT, the extra delay of port~1 looked like a silent
-port, and failure-domain inference declared ports dead without any
-failure; setting the base RTT as the specification prescribes removes this.
+host, in both directions. A packet's RTT grows by $d$ for each port-1 link
+that it or its acknowledgement crosses: at the receiver, for paths into
+receive port~1, twice; at the sender, depending on its transmit port and on
+the port its acknowledgement returns to, zero to two times for either
+receive port. On average, paths into receive port~0 thus have an RTT of
+$R+d$ and paths into port~1 of $R+3d$ ($R=4.7\,\mu$s), a ratio of 1.35,
+1.6 and 1.9 for $d=1$, 2 and 4\,$\mu$s, and RTTs also vary by up to $2d$
+within each port. As UE~1.1 prescribes, \texttt{config\_base\_rtt} is the
+RTT of the longest path (\uespec{3.6.13.3}); the switches' ECN and trimming
+thresholds stay those of the fabric. Table~\ref{tab:fairrtt} shows the
+result. The RTT spread alone costs NSCC some fairness: with NSCC-REPS only,
+the Jain index falls from 0.991 to 0.95--0.98. With different RTTs,
+\panscc{} takes more than its share under every coupling rule: 105--117
+against 80--93\,Gb/s with uniform coupling, 105--107 against 90--94 with
+LIA, which weighs the sub-windows by their RTTs, and 136--147 against
+50--63 uncoupled. Our fairness conclusions for uniform coupling therefore
+hold only when the two receive ports have similar RTTs. Total throughput is
+almost unaffected (788--795\,Gb/s on average, against 794 at $d=0$), and no port or group was declared dead. In a
+first version that used the shortest path's RTT as the base RTT, the extra
+delay of port~1 looked like a silent port, and failure-domain inference
+declared ports dead without any failure.
 
 \begin{table}[t]
 \centering
 \small
 \caption{Different RTTs to the two receive ports: goodput per PDC of
 \panscc{}/NSCC-REPS (Gb/s) and Jain index, in the setup of
-Figure~\ref{fig:eval-fair}. Receive port~1 has a $2d$ longer RTT.}
+Figure~\ref{fig:eval-fair}. Port-1 access links have an extra one-way
+delay $d$.}
 \label{tab:fairrtt}
 \begin{tabular}{@{}lcccc@{}}
 \toprule
  & $d=0$ & $d=1\,\mu$s & $d=2\,\mu$s & $d=4\,\mu$s \\
 \midrule
-NSCC-REPS only (Jain) & 0.991 & 0.907 & 0.915 & 0.808 \\
-LIA & 80/118 & 97/102 & 107/92 & 121/77 \\
- & 0.957 & 0.948 & 0.932 & 0.916 \\
-Uniform (default) & 99/99 & 89/110 & 108/91 & 124/74 \\
- & 0.992 & 0.871 & 0.876 & 0.919 \\
-Uncoupled & 125/73 & 116/83 & 129/70 & 140/58 \\
- & 0.929 & 0.914 & 0.864 & 0.838 \\
+NSCC-REPS only (Jain) & 0.991 & 0.947 & 0.946 & 0.977 \\
+LIA & 80/118 & 105/94 & 107/91 & 107/90 \\
+ & 0.957 & 0.945 & 0.948 & 0.957 \\
+Uniform (default) & 99/99 & 108/90 & 105/93 & 117/80 \\
+ & 0.992 & 0.925 & 0.951 & 0.934 \\
+Uncoupled & 125/73 & 136/63 & 137/61 & 147/50 \\
+ & 0.929 & 0.837 & 0.835 & 0.789 \\
 \bottomrule
 \end{tabular}
 \end{table}

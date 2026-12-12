@@ -381,22 +381,31 @@ def fig_polar():
     save(fig, "polar")
 
 
+def jain(g):
+    return sum(g) ** 2 / (len(g) * sum(x * x for x in g))
+
+
+def fair_stats(scheme, tag):
+    """Per-run mean goodput of the PA-NSCC and NSCC-REPS PDCs and Jain index."""
+    pa, re, jn = [], [], []
+    for d in runs("fair", scheme, tag):
+        rows = summary(d)
+        pa.append(sum(float(r["goodput_gbps"]) for r in rows if r["scheme"] == "pa-nscc") / 4)
+        re.append(sum(float(r["goodput_gbps"]) for r in rows if r["scheme"] == "nscc-reps") / 4)
+        jn.append(jain([float(r["goodput_gbps"]) for r in rows]))
+    return pa, re, jn
+
+
 def fig_fair():
     fig, ax = plt.subplots(figsize=(3.3, 1.8))
     v, e = {}, {}
     for c in ["lia", "uniform", "none"]:
-        pa, re, jain = [], [], []
-        for d in runs("fair", "pa-nscc", c):
-            rows = summary(d)
-            g = [float(r["goodput_gbps"]) for r in rows]
-            pa.append(sum(float(r["goodput_gbps"]) for r in rows if r["scheme"] == "pa-nscc") / 4)
-            re.append(sum(float(r["goodput_gbps"]) for r in rows if r["scheme"] == "nscc-reps") / 4)
-            jain.append(sum(g) ** 2 / (len(g) * sum(x * x for x in g)))
+        pa, re, jn = fair_stats("pa-nscc", c)
         v[c] = {"pa-nscc": mean_ci(pa)[0], "nscc-reps": mean_ci(re)[0]}
         e[c] = {"pa-nscc": mean_ci(pa)[1], "nscc-reps": mean_ci(re)[1]}
         note(f"fair.{c}.pa", f"{v[c]['pa-nscc']:.0f}")
         note(f"fair.{c}.reps", f"{v[c]['nscc-reps']:.0f}")
-        note(f"fair.{c}.jain", f"{mean_ci(jain)[0]:.3f}")
+        note(f"fair.{c}.jain", f"{mean_ci(jn)[0]:.3f}")
     bars(ax, ["lia", "uniform", "none"], ["pa-nscc", "nscc-reps"], v, e, "goodput per PDC (Gb/s)")
     ax.set_xticklabels(["LIA", "uniform $1/K$", "uncoupled"])
     ax.legend(fontsize=6.5)
@@ -404,20 +413,13 @@ def fig_fair():
 
 
 def fair_rtt():
-    """Different RTTs to the two receive ports (port-1 access delay d): numbers only."""
-    def jain(g):
-        return sum(g) ** 2 / (len(g) * sum(x * x for x in g))
-    for d in ["d0", "d1", "d2", "d4"]:
-        js = [jain([float(r["goodput_gbps"]) for r in summary(x)]) for x in runs("fair", "nscc-reps", d)]
-        note(f"fairrtt.reps_only.{d}.jain", f"{mean_ci(js)[0]:.3f}")
+    """Different RTTs to the two receive ports (port-1 access delay d): numbers
+    only; d = 0 is fig_fair's fair.* and fair_stats('nscc-reps', 'd0')."""
+    note("fairrtt.reps_only.d0.jain", f"{mean_ci(fair_stats('nscc-reps', 'd0')[2])[0]:.3f}")
+    for d in ["d1", "d2", "d4"]:
+        note(f"fairrtt.reps_only.{d}.jain", f"{mean_ci(fair_stats('nscc-reps', d)[2])[0]:.3f}")
         for c in ["lia", "uniform", "none"]:
-            tag = c if d == "d0" else f"{c}-{d}"
-            pa, re, jn = [], [], []
-            for x in runs("fair", "pa-nscc", tag):
-                rows = summary(x)
-                pa.append(sum(float(r["goodput_gbps"]) for r in rows if r["scheme"] == "pa-nscc") / 4)
-                re.append(sum(float(r["goodput_gbps"]) for r in rows if r["scheme"] == "nscc-reps") / 4)
-                jn.append(jain([float(r["goodput_gbps"]) for r in rows]))
+            pa, re, jn = fair_stats("pa-nscc", f"{c}-{d}")
             note(f"fairrtt.{c}.{d}.pa", f"{mean_ci(pa)[0]:.0f}")
             note(f"fairrtt.{c}.{d}.reps", f"{mean_ci(re)[0]:.0f}")
             note(f"fairrtt.{c}.{d}.jain", f"{mean_ci(jn)[0]:.3f}")

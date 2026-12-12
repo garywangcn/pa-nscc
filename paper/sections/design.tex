@@ -145,8 +145,9 @@ map per PDC in the worst case; otherwise PDCs whose mappings differ would
 overwrite each other's entries.
 
 The map needs no learning procedure and no state machine: acknowledgements
-are the only thing that writes it. Every acknowledged packet reports the
-port it arrived on, and the sender writes that port into the entry of the
+are the only thing that writes it. Every acknowledged packet whose
+coverage is not ambiguous (\S\ref{sec:design-ack}) reports the port it
+arrived on, and the sender writes that port into the entry of the
 packet's EV: an unknown EV becomes known with its first acknowledgement, and
 an EV that routing moved is corrected by its next one. No timer, failure
 state or rebinding clears an entry. Due to acknowledgement reordering, the
@@ -376,17 +377,23 @@ does. \panscc{} groups EVs by their transmit and receive port,
 $(\tau(e),\hat\rho(e))$, four groups for two ports, and declares a group
 \emph{silent} when packets have been outstanding in it for
 \texttt{port\_dead\_rtts} RTTs without any ACK or NACK. Lack of traffic
-is never taken for silence: a group's silence timer starts only when a
-packet is sent into it while none of its packets is outstanding, and any
-ACK or NACK for the group stops it, so a group with nothing outstanding,
-however long it stays idle, is never silent. A receive port is in addition
-declared dead only while its sub-window has bytes in flight and the other
-port is acknowledged. One outstanding packet suffices: the receiver
-acknowledges every packet within its coalescing timer, and with trimming a
-packet that meets a full queue is trimmed and NACKed rather than delayed
-indefinitely, since each switch queue is bounded by the trimming threshold
-(1\,Plane\_BDP in our setup), so a packet that draws neither an ACK nor a
-NACK for four RTTs, or its acknowledgement, was lost. Table~\ref{tab:fdi}
+is never taken for silence. A group's silence timer starts with the first
+packet sent into the group after its last ACK or NACK, and the next ACK or
+NACK of the group resets it; a group into which nothing has been sent
+since its last acknowledgement, however long it stays idle, is therefore
+never silent, and one outstanding packet is enough to start the timer. A packet
+still outstanding when another packet of the group is acknowledged no longer
+counts toward silence; if nothing further is sent into the group, its
+retransmission restarts the timer. A receive port is in addition declared dead only
+while its sub-window has bytes in flight and the other port is
+acknowledged. The window must exceed the longest time a delivered packet
+can wait for its acknowledgement: the base RTT, the queueing that trimming
+bounds at each switch queue on the data path, and the receiver's
+coalescing timer. Four RTTs cover this in our fabrics: in the 255 runs of
+\S\ref{sec:eval} without a failure, including incast and 4:1
+oversubscription, no port or group was declared dead. A fabric with more
+queues per path or deeper trimming thresholds needs a longer window.
+Table~\ref{tab:fdi}
 maps silence patterns to failure domains. Requiring a whole group to be
 silent while other groups are acknowledged, and counting NACKs as proof that
 a path delivers, keeps congestion from looking like a failure. The inference

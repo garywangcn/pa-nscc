@@ -189,6 +189,7 @@ TEST(test_port1_delay_on_access_links)
 	struct topo *t0 = topo_build(&c0, s0);
 	/* config_base_rtt is the longest path: four port-1 access-link crossings */
 	CHECK(topo_base_rtt(t) == topo_base_rtt(t0) + 4 * c.port1_delay);
+	CHECK(topo_plane_bdp(t) == topo_plane_bdp(t0));	/* switch thresholds unchanged */
 	topo_free(t0); sim_free(s0);
 	for (int h = 0; h < 4; h++) {
 		CHECK(topo_tor_down_link(t, h, 1)->prop == c.hop_delay + c.port1_delay);
