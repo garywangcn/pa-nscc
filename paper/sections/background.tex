@@ -113,8 +113,16 @@ consistently to a single outgoing port, so that the EV echoed in an
 acknowledgement identifies one path (\uespec{3.6.16.6}).
 
 \emph{NSCC.} The network-signal-based congestion control (\uespec{3.6.13}),
-based on SMaRTT~\cite{smartt}, keeps one window \texttt{cwnd} for all paths
-of a CCC. It combines the ECN mark echoed in acknowledgements with the
+based on SMaRTT~\cite{smartt}, runs at the sender. The network signals
+congestion: switches mark ECN and trim packets, and the receiver returns
+these signals to the sender in ACKs and NACKs. Both ends take part in
+measuring the RTT: the receiver reports in each ACK its service time, from
+the arrival of the data packet to the transmission of the ACK, and the
+sender subtracts it from the time between sending the packet and receiving
+the ACK, so that delay inside the receiving host is not taken for network
+congestion (\uespec{3.6.4.2}). From these signals the sender computes the window
+\texttt{cwnd}, the number of bytes it may have in flight. One window
+covers all paths of a CCC. NSCC combines the ECN mark echoed in acknowledgements with the
 queueing delay measured from the RTT: it increases the window when delay is
 below a target and no mark is seen, decreases it multiplicatively when both
 a mark and high delay are seen, and ignores a mark alone, which it leaves to
