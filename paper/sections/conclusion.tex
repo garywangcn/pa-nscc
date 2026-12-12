@@ -19,7 +19,7 @@ routing converges. Alternating receive ports packet by packet costs nothing in s
 blocks, which hardware may prefer, cost a few percent of goodput. Per-port
 windows move a shared receive port toward a fair allocation; how far, and
 how much tail completion time short bursts pay for it, depends on the
-coupling rule. A coupling that is fair both in the core and at a shared
-port, and resampling the EV set when partially correlated hashing leaves a
+coupling rule. A coupling that is fair in the core, at a shared port
+and with unequal port RTTs, and resampling the EV set when partially correlated hashing leaves a
 receive port with too few EVs (\S\ref{sec:discussion}), are future work. We hope the specification changes we propose help
 multi-port hosts work well with UET.

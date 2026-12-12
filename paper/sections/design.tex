@@ -208,7 +208,8 @@ passes a packet of the other port only once that packet has been reported,
 so when consecutive PSNs alternate ports, more packets are acknowledged
 through the SACK bitmap; with blocks, CACK advances over a whole block,
 which relieves receivers whose SACK tracking is limited. In simulation neither cost appears: the
-acknowledgement rate is the same for $B=1$ and $B=8$. An implementation
+acknowledgement rate is nearly the same for $B=1$ and $B=8$ (0.301 and 0.309
+per data packet). An implementation
 should therefore use the smallest $B$ its pipeline sustains.
 
 \emph{Acknowledgement requests.} UET receivers coalesce acknowledgements,
@@ -276,7 +277,8 @@ packets sent on unknown EVs.
 \texttt{rcvd\_bytes}, which is per PDC. Because every acknowledgement of data covers
 packets of one port only (\S\ref{sec:design-ack}), the bytes it newly
 acknowledges, and its mark and RTT, all belong to the port it reports, and
-the sender hands them to that port's sub-window. A packet is charged to the
+the sender hands them to that port's sub-window; bytes of ambiguous CACK
+coverage only leave the sub-window they were charged to. A packet is charged to the
 sub-window it was scheduled on; if it is reported on the other port, because
 routing moved its EV, its bytes leave the first sub-window's
 \texttt{inflight} and are credited to the port that received them. Packets
@@ -303,7 +305,8 @@ is driven by delay, so for \panscc{} the bound is a design goal, which we
 check in \S\ref{sec:eval-fair}, not a guarantee. Decreases are not coupled: multiplicative decrease and
 quick adapt act only on the sub-window whose signal triggered them. A
 simpler uniform scaling $k_i=1/K$ for $K$ sub-windows is the alternative;
-our fairness experiments (\S\ref{sec:eval-fair}) favor it.
+our fairness experiments (\S\ref{sec:eval-fair}) favor it when the two
+receive ports have similar RTTs.
 
 \subsection{Attributing Congestion Signals}
 \label{sec:design-attr}
