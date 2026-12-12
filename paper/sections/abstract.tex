@@ -1,39 +1,25 @@
 \begin{abstract}
 Many data centers attach servers to two top-of-rack switches through two
-NIC ports that share one IP address, so that hosts survive link and switch
-failures. Ultra Ethernet Transport (UET) sprays the packets of each
-connection over many paths. Its specification admits such hosts as a
-multi-port, single-plane, one-address configuration, but for this case it
-specifies only that each entropy value must leave through one port, and
-notes that switches choose the receive port by hashing. On a dual-homed,
-single-IP host, the sender chooses the transmit port of each packet while an ECMP hash
-in the Spine layer chooses the receive port, out of the sender's sight. We
-show that this causes four problems for a UET packet delivery context:
-transmit-port bindings that the host can silently break, uneven load on the
-receiver's two ports, slow recovery from port failures, and a single
-congestion window that cannot see which receive port is congested. We propose
-\panscc, a port-aware extension of UET's network-signal-based congestion
-control whose wire change fits into two reserved header bits of the
-ACK\_CC and NACK formats: each acknowledgement of data reports the receive port of the packets it covers, and the
-receiver coalesces acknowledgements per port. The sender keeps the
-resulting entropy-to-receive-port map per destination,
-runs one coupled congestion window per receive port, attributes every
-congestion signal to a port, and infers the failure domain (a receive
-port, a transmit port, or a set of paths) from where timeouts of many
-entropy values concentrate, instead of retiring them one at a time. In
-packet-level simulation of a Leaf-Spine fabric, we compare it with NSCC
-using the timeout-based entropy retirement that the specification suggests.
-The largest gain is under receive-port skew: when 90\% of the entropy
-values hash to one receive port, \panscc{} sends 399 instead of 226\,Gb/s.
-Under failures the gain is smaller: after a hard receive-port failure,
-\panscc{} never drops below 195\,Gb/s while the baseline dips to 20\,Gb/s
-for about 200\,$\mu$s, after which both send at the remaining port's
-capacity until routing converges. With uniform coupling, per-port windows leave a
-single-path flow on a shared receive port 82\,Gb/s of its fair 100 instead
-of 36, at a cost of up to 8\% higher p99 completion time for short bursts
-into that port. Alternating receive ports packet by packet, \panscc{} matches
-NSCC in steady state (393 against 387\,Gb/s) and under fully correlated
-hashing, at the acknowledgement rate of NSCC; sending in
-blocks of eight packets per receive port, which hardware may prefer, costs
-4.6\% of steady-state goodput.
+NIC ports that share one IP address. Ultra Ethernet Transport (UET) sprays
+the packets of each connection over many paths and admits such hosts, but
+specifies for them only that each entropy value leaves through one port.
+The receive port is chosen by ECMP hashing in the Spine layer, out of the
+sender's sight. This causes uneven load on the receiver's two ports, slow
+recovery from port failures, and a single congestion window that cannot see
+which receive port is congested. We propose \panscc, a port-aware extension
+of UET's network-signal-based congestion control (NSCC). Acknowledgements
+report the receive port in two reserved header bits and are coalesced per
+port; the sender keeps an entropy-to-receive-port map, runs one coupled
+window per receive port, and infers the failure domain from where timeouts
+concentrate. In packet-level simulation against NSCC with the
+specification's timeout-based entropy retirement, the largest gain is under
+receive-port skew: when 90\% of the entropy values hash to one receive
+port, \panscc{} sends 399 instead of 226\,Gb/s. After a receive-port failure
+it never drops below 195\,Gb/s, while the baseline dips to 20\,Gb/s for
+about 200\,$\mu$s; both then send at the remaining port's capacity until
+routing converges. A single-path flow sharing a receive port keeps
+82\,Gb/s of its fair 100 instead of 36, at up to 8\% higher p99 completion
+time for short bursts into that port. In steady state and under fully
+correlated hashing, \panscc{} matches NSCC (393 against 387\,Gb/s without
+polarization) at the same acknowledgement rate.
 \end{abstract}
