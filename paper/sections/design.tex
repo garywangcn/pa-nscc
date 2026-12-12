@@ -375,7 +375,18 @@ failure. A single timeout does not say where; the pattern over many EVs
 does. \panscc{} groups EVs by their transmit and receive port,
 $(\tau(e),\hat\rho(e))$, four groups for two ports, and declares a group
 \emph{silent} when packets have been outstanding in it for
-\texttt{port\_dead\_rtts} RTTs without any ACK or NACK. Table~\ref{tab:fdi}
+\texttt{port\_dead\_rtts} RTTs without any ACK or NACK. Lack of traffic
+is never taken for silence: a group's silence timer starts only when a
+packet is sent into it while none of its packets is outstanding, and any
+ACK or NACK for the group stops it, so a group with nothing outstanding,
+however long it stays idle, is never silent. A receive port is in addition
+declared dead only while its sub-window has bytes in flight and the other
+port is acknowledged. One outstanding packet suffices: the receiver
+acknowledges every packet within its coalescing timer, and with trimming a
+packet that meets a full queue is trimmed and NACKed rather than delayed
+indefinitely, since each switch queue is bounded by the trimming threshold
+(1\,Plane\_BDP in our setup), so a packet that draws neither an ACK nor a
+NACK for four RTTs, or its acknowledgement, was lost. Table~\ref{tab:fdi}
 maps silence patterns to failure domains. Requiring a whole group to be
 silent while other groups are acknowledged, and counting NACKs as proof that
 a path delivers, keeps congestion from looking like a failure. The inference

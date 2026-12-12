@@ -872,3 +872,34 @@ TEST(test_no_aging_after_idle)
 	CHECK(st.ar_unknown == 0);
 	freeu(&u);
 }
+
+/* A group with nothing outstanding is never silent: after a long idle
+ * period with every packet acknowledged, resuming traffic declares nothing
+ * dead, and neither does a group that receives no packets at all. */
+static bool keep_all(int tx, int rx) { (void)tx; (void)rx; return true; }
+static bool only_g00(int tx, int rx) { return tx == 0 && rx == 0; }
+
+TEST(test_fdi_idle_group_not_silent)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	struct pa_stats st;
+	simtime_t t = 0;
+	next_psn = 0;
+	rounds(&u, 8, keep_all, &t);
+	t += 1000 * RTT;			/* idle: no packets outstanding */
+	rounds(&u, 8, keep_all, &t);
+	pa_get_stats(u.cc, &st);
+	CHECK(st.rx_dead_events == 0 && st.tx_dead_events == 0 && st.grp_dead_events == 0);
+	freeu(&u);
+	/* control: the same idle period with packets outstanding is detected */
+	u = mku(SCH_PA_NSCC, true);
+	t = 0;
+	next_psn = 0;
+	rounds(&u, 8, keep_all, &t);
+	rounds(&u, 1, only_g00, &t);		/* the other groups now have packets outstanding */
+	t += 1000 * RTT;
+	rounds(&u, 1, only_g00, &t);
+	pa_get_stats(u.cc, &st);
+	CHECK(st.rx_dead_events + st.tx_dead_events + st.grp_dead_events > 0);
+	freeu(&u);
+}
