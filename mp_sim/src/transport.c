@@ -85,7 +85,7 @@ static struct resolved mkres(const struct pdc *p, uint32_t psn)
 {
 	const struct txrec *r = &p->rec[psn];
 
-	return (struct resolved){ psn, r->ev, r->lport, r->bytes, r->tx_time, r->rtx_count > 0, false };
+	return (struct resolved){ psn, r->ev, r->lport, r->bytes, r->tx_time, r->rtx_count > 0, false, false };
 }
 
 /* ---------- sending ---------- */
@@ -466,7 +466,7 @@ static void ack_psn(struct pdc *p, uint32_t psn, struct resolved *out, int *n)
 static void rx_ack(struct transport *tr, struct pdc *p, struct pkt *a, simtime_t now)
 {
 	static struct resolved buf[4096];
-	int n = 0;
+	int n = 0, n0;
 	struct txrec *tr_rec;
 	struct ack_info ai;
 	double rtt = -1;
@@ -474,7 +474,8 @@ static void rx_ack(struct transport *tr, struct pdc *p, struct pkt *a, simtime_t
 	if (p->done)
 		return;
 	/* In a per-port ACK every newly acknowledged packet, whether covered by
-	 * CACK, ack_psn or the SACK bitmap, arrived on the reported port. */
+	 * CACK, ack_psn or the SACK bitmap, arrived on the reported port, unless
+	 * an earlier ACK of the other port was lost (see by_cack). */
 	for (int i = 0; i < 64; i++)
 		if ((a->sack_bits >> i) & 1) {
 			uint32_t psn = a->sack_base + (uint32_t)i;
@@ -482,8 +483,13 @@ static void rx_ack(struct transport *tr, struct pdc *p, struct pkt *a, simtime_t
 				continue;
 			ack_psn(p, psn, buf, &n);
 		}
+	n0 = n;
 	for (uint32_t psn = p->s_cack; psn < a->cack_psn && n < 4000; psn++)
 		ack_psn(p, psn, buf, &n);
+	/* only CACK covers these: if an earlier ACK of the other port that
+	 * reported them was lost, they are not this port's packets */
+	for (int i = n0; i < n; i++)
+		buf[i].by_cack = true;
 	if (a->psn < p->npkts && n < 4000)
 		ack_psn(p, a->psn, buf, &n);
 	if (a->port_ack)

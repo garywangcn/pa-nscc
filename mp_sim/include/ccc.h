@@ -15,6 +15,7 @@ struct resolved {
 	simtime_t tx_time;
 	bool retx;
 	bool port_known;		/* acknowledged by a per-port ACK: arrived on ack_info.rx_port */
+	bool by_cack;			/* newly covered only by CACK, not by ack_psn or SACK */
 };
 
 struct ack_info {

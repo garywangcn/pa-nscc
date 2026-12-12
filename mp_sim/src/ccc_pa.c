@@ -612,6 +612,12 @@ static void pa_ack(struct ccc *c, const struct ack_info *a, simtime_t now)
 		struct psninfo x = info(p, r->psn);
 		bool known = r->port_known && tr >= 0 && tr < 2;
 
+		/* A packet covered only by CACK and sent toward the other port is
+		 * ambiguous: a lost ACK of that port may have reported it. Release
+		 * its bytes, but take no port information from it. */
+		if (known && r->by_cack && x.sub >= 0 && x.sub != tr)
+			known = false;
+
 		if (x.flags & F_TXPROBE)
 			tx_alive(p, r->tx_port);
 		/* liveness: a group is revived only by a packet reported on the
@@ -690,6 +696,11 @@ static void pa_loss(struct ccc *c, const struct loss_info *l, simtime_t now)
 		if (!explained)
 			quarantine(p, l->r->ev, now);
 	}
+	/* a loss without a port report, of a packet sent while its EV was
+	 * unknown, is attributed to no port: its bytes left the unknown pool
+	 * above, and it changes no window, marked fraction or EV pool */
+	if (l->rx_port < 0 && x.sub == -1)
+		return;
 	if (rx < 0 || rx > 1)
 		return;
 	if (subwin(p))
@@ -775,4 +786,5 @@ void pa_get_stats(struct ccc *c, struct pa_stats *st)
 }
 double pa_sub_cwnd(struct ccc *c, int r) { return ((struct pa *)c)->sub[r].cwnd; }
 double pa_sub_inflight(struct ccc *c, int r) { return ((struct pa *)c)->sub[r].inflight; }
+uint32_t pa_marked_count(struct ccc *c, int r) { return ((struct pa *)c)->mw[r].marked; }
 const struct nscc *pa_sub(struct ccc *c, int r) { return &((struct pa *)c)->sub[r]; }

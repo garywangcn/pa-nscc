@@ -53,7 +53,7 @@ static int send1(struct u *u, simtime_t now, uint16_t *evo)
 
 static void ack1(struct u *u, uint32_t psn, uint16_t ev, int rx, bool m, double rtt_s, simtime_t now)
 {
-	struct resolved r = { psn, ev, (uint8_t)(ev % 2), 4200, 0, false, true };
+	struct resolved r = { psn, ev, (uint8_t)(ev % 2), 4200, 0, false, true, false };
 	struct ack_info a = { &r, 1, ev, (uint8_t)(ev % 2), m, (int8_t)rx, 4200, rtt_s };
 	u->cc->ops->on_ack(u->cc, &a, now);
 }
@@ -225,7 +225,7 @@ static void sendn(struct u *u, int n, simtime_t now, uint16_t *ev, int *rx, int 
 
 static void ack_psn1(struct u *u, uint32_t psn, uint16_t ev, int tx, int rx, simtime_t now)
 {
-	struct resolved r = { psn, ev, (uint8_t)tx, 4200, 0, false, true };
+	struct resolved r = { psn, ev, (uint8_t)tx, 4200, 0, false, true, false };
 	struct ack_info a = { &r, 1, ev, (uint8_t)tx, false, (int8_t)rx, 4200, 5e-6 };
 	u->cc->ops->on_ack(u->cc, &a, now);
 }
@@ -287,7 +287,7 @@ TEST(test_fdi_scattered_quarantine_capped)
 	for (int i = 0; i < 200; i++) {
 		uint16_t ev[1]; int rx[1], tx[1];
 		sendn(&u, 1, 0, ev, rx, tx);
-		struct resolved r = { next_psn - 1, ev[0], (uint8_t)tx[0], 4200, 0, false, true };
+		struct resolved r = { next_psn - 1, ev[0], (uint8_t)tx[0], 4200, 0, false, true, false };
 		struct loss_info l = { &r, false, true, -1, false };
 		u.cc->ops->on_loss(u.cc, &l, PS_PER_US);
 	}
@@ -376,11 +376,11 @@ TEST(test_reps_to_retires_timed_out_ev)
 	uint16_t ev = 0;
 	next_psn = 0;
 	send1(&u, 0, &ev);
-	struct resolved r = { 0, ev, (uint8_t)(ev % 2), 4200, 0, false, true };
+	struct resolved r = { 0, ev, (uint8_t)(ev % 2), 4200, 0, false, true, false };
 	struct loss_info l = { &r, false, true, -1, false };
 	u.cc->ops->on_loss(u.cc, &l, 10 * RTT);
 	/* trims of other EVs must not retire them */
-	struct resolved r2 = { 1, (uint16_t)((ev + 1) % 256), 0, 4200, 0, false, true };
+	struct resolved r2 = { 1, (uint16_t)((ev + 1) % 256), 0, 4200, 0, false, true, false };
 	struct loss_info l2 = { &r2, true, false, 0, false };
 	u.cc->ops->on_loss(u.cc, &l2, 10 * RTT);
 	int hit = 0, hit2 = 0;
@@ -390,7 +390,7 @@ TEST(test_reps_to_retires_timed_out_ev)
 		if (!u.cc->ops->get_send_params(u.cc, 3, t, &sp))
 			continue;
 		u.cc->ops->on_send(u.cc, next_psn, sp.ev, sp.port, 4200, t);
-		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false, true };
+		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false, true, false };
 		struct ack_info a = { &ra, 1, sp.ev, sp.port, true, 0, 4200, 5e-6 };	/* marked: no recycling, walk the space */
 		u.cc->ops->on_ack(u.cc, &a, t);
 		hit += sp.ev == ev;
@@ -406,7 +406,7 @@ TEST(test_reps_to_retires_timed_out_ev)
 		if (!u.cc->ops->get_send_params(u.cc, 3, t, &sp))
 			continue;
 		u.cc->ops->on_send(u.cc, next_psn, sp.ev, sp.port, 4200, t);
-		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false, true };
+		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false, true, false };
 		struct ack_info a = { &ra, 1, sp.ev, sp.port, true, 0, 4200, 5e-6 };
 		u.cc->ops->on_ack(u.cc, &a, t);
 		after += sp.ev == ev;
@@ -556,7 +556,7 @@ TEST(test_fdi_off_without_trim)
 	for (int i = 0; i < 20; i++) {
 		uint16_t ev[1]; int rx[1], tx[1];
 		sendn(&u, 1, t, ev, rx, tx);
-		struct resolved r = { next_psn - 1, ev[0], (uint8_t)tx[0], 4200, 0, false, true };
+		struct resolved r = { next_psn - 1, ev[0], (uint8_t)tx[0], 4200, 0, false, true, false };
 		struct loss_info l = { &r, false, true, -1, false };
 		u.cc->ops->on_loss(u.cc, &l, t);
 	}
@@ -622,7 +622,7 @@ TEST(test_reps_to_off_without_trim)
 	uint16_t ev = 0;
 	next_psn = 0;
 	send1(&u, 0, &ev);
-	struct resolved r = { 0, ev, (uint8_t)(ev % 2), 4200, 0, false, true };
+	struct resolved r = { 0, ev, (uint8_t)(ev % 2), 4200, 0, false, true, false };
 	struct loss_info l = { &r, false, true, -1, false };
 	u.cc->ops->on_loss(u.cc, &l, 10 * RTT);
 	int hit = 0;
@@ -632,7 +632,7 @@ TEST(test_reps_to_off_without_trim)
 		if (!u.cc->ops->get_send_params(u.cc, 3, t, &sp))
 			continue;
 		u.cc->ops->on_send(u.cc, next_psn, sp.ev, sp.port, 4200, t);
-		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false, true };
+		struct resolved ra = { next_psn++, sp.ev, sp.port, 4200, t, false, true, false };
 		struct ack_info a = { &ra, 1, sp.ev, sp.port, true, 0, 4200, 5e-6 };
 		u.cc->ops->on_ack(u.cc, &a, t);
 		hit += sp.ev == ev;
@@ -726,6 +726,62 @@ TEST(test_routed_port_evs_are_explored)
 	}
 	pa_get_stats(u.cc, &st);
 	CHECK(on_r > 0 && st.unk_sends > st0.unk_sends);
+	freeu(&u);
+}
+
+/* A lost ACK of port 0 lets port 1's CACK cover port 0's packets: a packet
+ * covered only by CACK and sent toward the other port gives no port
+ * information, but its bytes still leave the window they were charged to. */
+static void lostack_run(bool by_cack, int *moved, double *infl0)
+{
+	struct u u = mku(SCH_PA_NSCC, true);
+	uint16_t evs[8]; uint32_t psns[8]; int n = 0;
+	next_psn = 0;
+	while (n < 8) {			/* 8 packets toward port 0; ack port 1's at once */
+		uint16_t ev; int r = send1(&u, 0, &ev);
+		if (r == 0) { psns[n] = next_psn - 1; evs[n++] = ev; }
+		else if (r == 1) ack1(&u, next_psn - 1, ev, 1, false, 5e-6, PS_PER_US);
+	}
+	/* port 1's ACK newly covers them */
+	for (int i = 0; i < 8; i++) {
+		struct resolved r = { psns[i], evs[i], (uint8_t)(evs[i] % 2), 4200, 0, false, true, by_cack };
+		struct ack_info a = { &r, 1, evs[i], r.tx_port, false, 1, 4200, 5e-6 };
+		u.cc->ops->on_ack(u.cc, &a, 2 * PS_PER_US);
+	}
+	*moved = 0;
+	for (int i = 0; i < 8; i++)
+		*moved += pa_map_get(u.map, evs[i]) == 1;
+	*infl0 = pa_sub_inflight(u.cc, 0);
+	freeu(&u);
+}
+
+TEST(test_pa_lost_ack_cack_ambiguous)
+{
+	int moved; double infl0;
+	lostack_run(true, &moved, &infl0);
+	CHECK(moved == 0);		/* map unchanged by ambiguous CACK coverage */
+	CHECK(infl0 < 1);		/* bytes released from port 0's window */
+	lostack_run(false, &moved, &infl0);
+	CHECK(moved > 0);		/* control: an explicit report does move the map */
+}
+
+/* A packet sent on an unknown EV and then lost without a port report is
+ * attributed to no port, even if the EV is learned before the loss. */
+TEST(test_pa_unknown_ev_loss_unattributed)
+{
+	struct u u = mku(SCH_PA_NSCC, false);
+	uint16_t ev = 0;
+	next_psn = 0;
+	CHECK(send1(&u, 0, &ev) < 0);		/* map empty: EV unknown */
+	double c0 = pa_sub_cwnd(u.cc, 0), c1 = pa_sub_cwnd(u.cc, 1);
+	double in0 = u.cc->ops->inflight(u.cc);
+	pa_map_set(u.map, ev, 1);		/* learned meanwhile (e.g. by another PDC) */
+	struct resolved r = { 0, ev, (uint8_t)(ev % 2), 4200, 0, false, false, false };
+	struct loss_info l = { &r, false, true, -1, false };	/* timeout */
+	u.cc->ops->on_loss(u.cc, &l, 10 * RTT);
+	CHECK(pa_sub_cwnd(u.cc, 0) == c0 && pa_sub_cwnd(u.cc, 1) == c1);
+	CHECK(pa_marked_count(u.cc, 0) == 0 && pa_marked_count(u.cc, 1) == 0);
+	CHECK(in0 > 0 && u.cc->ops->inflight(u.cc) == in0 - 4200);
 	freeu(&u);
 }
 
