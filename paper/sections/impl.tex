@@ -38,11 +38,11 @@ that congestion control depends on: per-PDC PSNs, ACKs every
 \texttt{ack\_every} packets or on request carrying a cumulative PSN, a 64-bit
 SACK bitmap whose base is placed near the triggering PSN (UE~1.1 encodes it as
 an offset from the cumulative PSN, \uespec{3.5.11.4.6}), the EV and M flag of
-the triggering packet, \texttt{rcvd\_bytes} and the service time. For
-\panscc{} the receiver coalesces per receive port as in
-\S\ref{sec:design-ack}: each ACK newly covers packets of one port only,
-through a per-port CACK and the SACK bitmap, and it carries the port; retransmission on NACK, timeout and SACK-inferred
-loss. Loss inference is time-based: a packet is lost once a packet sent more
+the triggering packet, \texttt{rcvd\_bytes} and the service time; and retransmission on NACK,
+timeout and SACK-inferred loss. For \panscc{} the receiver coalesces per
+receive port as in \S\ref{sec:design-ack}: each ACK newly covers packets
+of one port only, through a per-port CACK and the SACK bitmap, and it
+carries the port. Baseline ACKs report no receive port, as in UE~1.1. Loss inference is time-based: a packet is lost once a packet sent more
 than three base RTTs after it has been acknowledged. With a one-RTT window,
 reordering under heavy load produced spurious losses, and because NSCC
 clocks \texttt{inflight} from \texttt{rcvd\_bytes}, each spurious loss
