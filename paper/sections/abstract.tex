@@ -26,14 +26,14 @@ using the timeout-based entropy retirement that the specification suggests.
 The largest gain is under receive-port skew: when 90\% of the entropy
 values hash to one receive port, \panscc{} sends 399 instead of 226\,Gb/s.
 Under failures the gain is smaller: after a hard receive-port failure,
-\panscc{} never drops below 184\,Gb/s while the baseline dips to 20\,Gb/s
+\panscc{} never drops below 195\,Gb/s while the baseline dips to 20\,Gb/s
 for about 200\,$\mu$s, after which both send at the remaining port's
 capacity until routing converges. With uniform coupling, per-port windows leave a
 single-path flow on a shared receive port 82\,Gb/s of its fair 100 instead
 of 36, at a cost of up to 8\% higher p99 completion time for short bursts
 into that port. Alternating receive ports packet by packet, \panscc{} matches
 NSCC in steady state (393 against 387\,Gb/s) and under fully correlated
-hashing, at an acknowledgement rate within 4\% of NSCC's; sending in
+hashing, at the acknowledgement rate of NSCC; sending in
 blocks of eight packets per receive port, which hardware may prefer, costs
-3.5\% of steady-state goodput.
+4.6\% of steady-state goodput.
 \end{abstract}

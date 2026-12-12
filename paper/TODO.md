@@ -122,8 +122,8 @@
 - [x] Final independent review of the simulator (plan 2) and the updated paper text (done in plan 4).
 
 ## ACK_CCX / NACK_CCX overhead (raised 2026-12-07)
-- [x] §6.5: superseded. Both schemes now send ACK_CC (12+20 = 32 B); PA-NSCC sends 0.318
-      ACK/pkt vs 0.306 for NSCC-REPS (B=1), PDS-header bytes 0.24% vs 0.23% of data.
+- [x] §6.5: superseded. Both schemes now send ACK_CC (12+20 = 32 B); PA-NSCC sends 0.304
+      ACK/pkt vs 0.306 for NSCC-REPS (B=1), PDS-header bytes 0.23% vs 0.23% of data.
 - [x] Report NACK (= trim) counts: steady state negligible (PA-NSCC 0, NSCC-REPS 0.0001/pkt);
       incast M=8 with shared port PA-NSCC 0.103 vs NSCC-REPS 0.060 NACK/pkt (+70%), same cause
       as the burst-FCT cost (coupled per-port sub-windows).
@@ -174,7 +174,7 @@ R -> A when EVs report rx_port = r again and fresh mapped(r) >= 8 ; any -> L on 
 - [x] PDC B stays DEAD when PDC A goes ROUTED and clears shared entries.
 - [x] test_reps_to_retires_timed_out_ev does not check reuse after expiry.
 - [x] NSCC-REPS+TO not in the polar scenario; to_retire sensitivity sweep.
-(ACK overhead resolved: both ACK_CC 32 B -> 0.23% vs 0.24%, in results_numbers.)
+(ACK overhead resolved: both ACK_CC 32 B -> 0.23% vs 0.23%, in results_numbers.)
 
 ## Notes (2026-12-07)
 - Micro-incast experiment: implemented as the receive-port skew scenarios (one PDC, total =

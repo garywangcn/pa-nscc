@@ -19,9 +19,9 @@
   \draw[arr] (cls) -- node[above] {yes} (shift);
   \draw[arr] (cls) -- node[right] {no} (skip);
 \end{tikzpicture}
-\caption{Every signal is attributed to a receive port: ACKs and NACKs report
+\caption{Signals are attributed to a receive port: ACKs and NACKs report
 it, and a packet lost without an acknowledgement is mapped through
-$\hat\rho$; port-level congestion moves traffic to the other port instead of
+$\hat\rho$ if its EV was known when it was sent; port-level congestion moves traffic to the other port instead of
 throttling the PDC.}
 \label{fig:attr}
 \end{figure}

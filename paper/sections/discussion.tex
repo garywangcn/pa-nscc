@@ -13,8 +13,8 @@ its limits are.
 \toprule
 Problem & Solved? & Evidence or reason \\
 \midrule
-Receive-port skew & yes & 399 vs.\ 226\,Gb/s for one PDC at 90/10; 382 vs.\ 247 on the full fabric (\S\ref{sec:eval-skew}) \\
-Receive-port failure & partly & removes the dip after the failure (never below 184 vs.\ 20\,Gb/s); afterwards like NSCC-REPS+TO until routing converges; inference needs trimming (\S\ref{sec:eval-fail}) \\
+Receive-port skew & yes & 399 vs.\ 226\,Gb/s for one PDC at 90/10; 386 vs.\ 247 on the full fabric (\S\ref{sec:eval-skew}) \\
+Receive-port failure & partly & removes the dip after the failure (never below 195 vs.\ 20\,Gb/s); afterwards like NSCC-REPS+TO until routing converges; inference needs trimming (\S\ref{sec:eval-fail}) \\
 Transmit-port failure & conditional & a failure the NIC reports is handled by rebinding $\tau$; an unreported one is inferred only with trimming; not evaluated (\S\ref{sec:design-fail}) \\
 Shared receive port & partly & competitor keeps 82 of its fair 100\,Gb/s, but burst p99 rises by up to 8\% (\S\ref{sec:eval-shared}) \\
 Gray failure & limited & per-EV quarantine, at most 25\% of EVs; not evaluated (\S\ref{sec:design-fail}) \\
@@ -47,7 +47,7 @@ tier recovers it. Partially correlated hashing is different: it skews the
 EV-to-receive-port map, and with 90\% of the EVs on port~0 only about 26 of
 256 EVs reach port~1, so traffic to that port has little path diversity.
 Per-port scheduling already removes the throughput loss of a single PDC, but
-on the full fabric \panscc{} still drops from 393 to 382\,Gb/s at 90/10
+on the full fabric \panscc{} still drops from 393 to 386\,Gb/s at 90/10
 (\S\ref{sec:eval-skew}). Since the EV field has 16 bits and a PDC uses only
 a subset of them, a source that sees one receive port's share of the map
 fall below a threshold could resample its EV set, for example by changing
@@ -74,7 +74,8 @@ Close Command, which report no port; (3)~require a
 receiver that reports ports to coalesce acknowledgements per receive port
 and to advance the CACK it reports only over packets of that port or
 packets already reported, so that one acknowledgement never newly covers
-packets of two ports;
+packets of two ports, and note that a lost or reordered acknowledgement
+still makes CACK coverage ambiguous (\S\ref{sec:design-ack});
 (4)~allow last-hop congestion signals to drive load balancing when the
 receiver has more than one port; (5)~describe how a CCC should react when
 all EVs of one receive port stop being acknowledged.

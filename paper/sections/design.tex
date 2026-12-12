@@ -89,15 +89,36 @@ acknowledge it selectively without moving CACK, and port~0 would later move
 CACK past it. A NACK, including the NACK for a trimmed packet, reports the
 port of the packet it refers to.
 
-As a result, the sender learns the receive port of every acknowledged packet
-exactly, with no inference: everything a port's acknowledgement newly covers
-belongs to that port. The number of acknowledgements stays that of one
+As a result, everything a port's acknowledgement newly covers belongs to
+that port, provided the sender has received the earlier acknowledgements. The number of acknowledgements stays that of one
 coalesced acknowledgement per \texttt{ACK\_Gen\_Trigger} on each port; with
 blocks of consecutive PSNs to one receive port (\S\ref{sec:design-sched}),
 CACK advances over a whole block at once.
-The one exception is a lost acknowledgement: a packet it reported is covered
-later by the other port's CACK and credited to that port, an error that
-lasts for one packet. Both endpoints must support the scheme, which
+
+\emph{Ambiguous coverage.} The receiver marks a PSN as reported when it sends
+the acknowledgement, not when the sender receives it. If port~0's
+acknowledgement is lost, or is still in flight on its own return path while
+port~1's overtakes it, port~1's CACK may pass the PSNs it reported, and to
+the sender they look like port~1's packets. With port~0 holding 100, 102,
+104 and 106 and port~1 holding 101, 103, 105 and 107, a lost acknowledgement
+of port~0 with CACK$=$101 that selectively reported 102, 104 and 106 lets
+port~1's next CACK, 108, cover 100, 102, 104 and 106 as well as its own
+packets. The error therefore spans every PSN the missing
+acknowledgement newly covered, its selectively acknowledged ones included,
+not a single packet. Reliability is unaffected; port attribution is not.
+The sender cannot tell such a PSN from one of port~1's own, so it treats a
+PSN that only the CACK newly covers, and that it scheduled toward the
+other port, as ambiguous: its bytes leave the sub-window they were charged
+to, but it updates no map entry, no window increase and no liveness state.
+Explicitly reported PSNs (\texttt{ack\_psn} and the SACK bitmap) are
+never ambiguous, and with a correct map the rule removes the error; a PSN
+whose EV has moved and that is covered only by CACK is not used to correct
+the map, which its explicit reports still do. The case is not
+rare: in our steady-state simulations, where no acknowledgement is lost,
+3.2\% of the acknowledged packets were ambiguous, all because
+acknowledgements of the two ports were reordered on their return paths.
+
+\emph{Compatibility.} Both endpoints must support the scheme, which
 UE~1.1 offers no negotiation for; we assume configuration. A sender that
 sees \texttt{00} from a peer treats it as single-port and behaves as the
 baseline, and a receiver that is not dual-homed reports port~0 for every
@@ -249,7 +270,10 @@ sub-window it was scheduled on; if it is reported on the other port, because
 routing moved its EV, its bytes leave the first sub-window's
 \texttt{inflight} and are credited to the port that received them. Packets
 on unknown EVs are charged to neither until their acknowledgement names the
-port.
+port; if such a packet is instead declared lost by SACK or a timeout, it
+releases its bytes and is attributed to no port, even if its EV has been
+learned since. A timeout on it can still quarantine the EV
+(\S\ref{sec:design-fail}), which needs no port.
 
 \emph{Coupling.} If each sub-window increased its window like an independent
 NSCC flow, a PDC whose two sub-windows share a bottleneck in the fabric core
@@ -277,7 +301,10 @@ Every congestion signal UET delivers is tied to a packet: the M flag of an
 ACK, a NACK (whether or not it reports trimming), and a PSN that SACK or a
 timeout declares lost. ACKs and NACKs report the receive port themselves; a
 packet declared lost by SACK or a timeout has no acknowledgement, and
-\panscc{} maps its EV through $\hat\rho$. Attribution therefore does not
+\panscc{} maps its EV through $\hat\rho$, unless the EV was unknown when the
+packet was sent; such a loss, like ambiguous CACK coverage
+(\S\ref{sec:design-ack}), is attributed to no port (Listing~\ref{lst:attr}).
+Attribution therefore does not
 depend on switches marking last-hop trims (Figure~\ref{fig:attr}).
 
 The sub-window of that port processes the signal exactly as NSCC would.
@@ -300,11 +327,17 @@ congested port never disables load balancing for the other.
 
 \begin{lstlisting}[caption={Signal handling in \panscc.},label={lst:attr},float=t]
 OnSignal(psn, e, rx_rep, marked, kind):
-  if rx_rep != NONE:               # ACK or NACK
+  s = sched[psn]                   # port charged at send, or NONE
+  if rx_rep != NONE and not
+     ambiguous(psn, s, rx_rep):    # ACK or NACK
     rho[e] = rx_rep                # set or correct the map
     r = rx_rep
-  else:                            # SACK or timeout loss
+  elif rx_rep != NONE:             # CACK-only, scheduled elsewhere
+    release(psn); return           # no port information
+  elif s != NONE:                  # SACK or timeout loss
     r = rho[e]
+  else:                            # EV was unknown at send
+    release(psn); return           # attributed to no port
   o = other(r)
   sub[r].nscc.on_signal(psn, marked, kind)
   frac[r].update(e, marked)
