@@ -130,9 +130,19 @@ field.
 \label{sec:design-map}
 
 The sender keeps a map $\hat\rho: \mathcal{E}\to\{0,1,\bot\}$ per
-destination fabric address (FA), not per PDC. Spine ECMP hashes packet
-headers, so all PDCs from one FEP to the same FA see the same mapping, and a
-map learned by one PDC is immediately useful to the others.
+destination fabric address (FA), not per PDC. The map can be shared only by
+PDCs whose ECMP hash inputs are identical except for the EV. UET makes this
+the normal case: with UDP encapsulation, the source and destination IP
+addresses are the two FAs, the destination port is fixed at 4793 by
+default (\uespec{3.5.5}), and the EV is the UDP source port
+(\uespec{3.5.10.1}); native IP encapsulation
+places the EV at the same offset. All PDCs from one FEP to the same FA
+therefore present the same five-tuple for the same EV, and a map learned by
+one PDC is immediately useful to the others. If the fabric also hashes a
+field that can differ between such PDCs, such as the traffic class or an
+IPv6 flow label, that field must become part of the map's key, down to one
+map per PDC in the worst case; otherwise PDCs whose mappings differ would
+overwrite each other's entries.
 
 The map needs no learning procedure and no state machine: acknowledgements
 are the only thing that writes it. Every acknowledged packet reports the

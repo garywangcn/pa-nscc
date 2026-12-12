@@ -58,8 +58,9 @@ resampling should be rare. Evaluating such resampling is future work.
 
 \emph{Hardware cost.} \panscc{} adds, per destination FA, a map of $|\mathcal{E}|$
 entries of a few bits, and per CCC, a second NSCC state block and two marked-EV
-counters. The map is shared by all PDCs to the same destination, so its cost
-scales with the number of destinations, not of PDCs. The receiver copies the
+counters. When the fabric hashes only the five-tuple, the map is shared by all PDCs
+to the same destination, so its cost scales with the number of
+destinations, not of PDCs (\S\ref{sec:design-map}). The receiver copies the
 receive port into two header bits and keeps, per PDC, one coalescing group
 per receive port and one bit per outstanding PSN that marks whether an
 acknowledgement has already reported it.

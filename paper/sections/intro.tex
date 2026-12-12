@@ -62,7 +62,7 @@ extension of NSCC whose wire change fits into two reserved header bits:
 each acknowledgement of data reports the receive port of the packets it covers,
 and the receiver coalesces acknowledgements per receive port so that the
 report is exact. From this, the sender sets an EV-to-receive-port map
-shared by all PDCs to the same destination without any learning procedure,
+shared by the PDCs to the same destination without any learning procedure,
 sends in blocks of packets toward one receive port, keeps one NSCC sub-window per receive port with coupled
 increase, attributes every congestion signal to a receive port, and infers
 the failure domain (a receive port, its own transmit port, one path
